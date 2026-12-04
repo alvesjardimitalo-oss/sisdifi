@@ -3,7 +3,7 @@
   "municipio": "Prefeitura Municipal de Frei Inocêncio",
   "codigoIBGE": "3126901",
   "versaoPolitica": "2026-11-11.1",
-  "ultimaExecucao": "2026-11-26T19:37:37+00:00",
+  "ultimaExecucao": "2026-12-04T19:03:46+00:00",
   "explicacao": "Monitor automático das publicações oficiais. Mudança de conteúdo não é mudança de alíquota. Parâmetros tributários exigem validação da Contabilidade/ADM.",
   "fontes": [
     {
@@ -13,11 +13,11 @@
       "url": "https://freiinocencio.mg.gov.br/legislacoes",
       "estado": "mudanca_detectada",
       "hashReferencia": "cd7ac76b972d26c7c81ddc07dce5cbd6baccb829d72db1a6c6ed80dcacf9c766",
-      "hashObservado": "291d1cb5460f600ae3e65d1bd5d7089a1b4155f1d72bd5212d22305151f7a133",
-      "ultimaConsulta": "2026-11-26T19:37:37+00:00",
+      "hashObservado": "c4807d4b6e905ad3b06f96d98d376bce7770d12a0ee78ceb4bee9ae054824c8e",
+      "ultimaConsulta": "2026-12-04T19:03:46+00:00",
       "consultaIntermediada": true,
       "referenciaCapturadaEm": "2026-11-11T14:38:47+00:00",
-      "mudancaDetectadaEm": "2026-11-26T19:37:37+00:00"
+      "mudancaDetectadaEm": "2026-12-04T19:03:46+00:00"
     },
     {
       "id": "lei_966_2023",
@@ -26,11 +26,11 @@
       "url": "https://freiinocencio.mg.gov.br/arquivo/67d484b2ddc9d.pdf",
       "estado": "mudanca_detectada",
       "hashReferencia": "02e7010d5e3086c845e14d30d2fcdff3a87ed735efc13c05aa774c6c1630f7ab",
-      "hashObservado": "b93a67320e71075590bfe9cf4e4f78edeb8638d15f5e90f712176e4e6b7eb0f5",
-      "ultimaConsulta": "2026-11-26T19:37:37+00:00",
+      "hashObservado": "10c5098b8fbe5cac2a700d68b03bbd46b211c73d2c5faa2661fdd066488aac1b",
+      "ultimaConsulta": "2026-12-04T19:03:46+00:00",
       "consultaIntermediada": true,
       "referenciaCapturadaEm": "2026-11-11T14:38:47+00:00",
-      "mudancaDetectadaEm": "2026-11-26T19:37:37+00:00"
+      "mudancaDetectadaEm": "2026-12-04T19:03:46+00:00"
     },
     {
       "id": "municipal_publicacoes",
@@ -39,11 +39,11 @@
       "url": "https://camarafreiinocencio.mg.gov.br/legislacoes",
       "estado": "mudanca_detectada",
       "hashReferencia": "9caa5f15e1bdb091e5c4ec2cec91ce53bff259661755bb8a5e07bc5efba019d3",
-      "hashObservado": "49f32b5a1848531d848ae37249a0e0716678e8d9d32b6adf70728903bd9fa352",
-      "ultimaConsulta": "2026-11-26T19:37:37+00:00",
+      "hashObservado": "056bfcc616fe70afda408ffadf87e023b53f35b3690019e4f33a461a65a43cf1",
+      "ultimaConsulta": "2026-12-04T19:03:46+00:00",
       "consultaIntermediada": true,
       "referenciaCapturadaEm": "2026-11-11T14:38:47+00:00",
-      "mudancaDetectadaEm": "2026-11-26T19:37:37+00:00"
+      "mudancaDetectadaEm": "2026-12-04T19:03:46+00:00"
     },
     {
       "id": "receita_normas",
@@ -52,12 +52,11 @@
       "url": "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/legislacao/app-normas",
       "estado": "mudanca_detectada",
       "hashReferencia": "b4f3ab2d0410857b779e224ddcd66fef149a0783253e22993d11b103ac4e5f37",
-      "hashObservado": "2468f5f99d226938e0055daea835346110c7ce5d002371e6d2993c379d36fdde",
-      "ultimaConsulta": "2026-11-26T19:37:37+00:00",
+      "hashObservado": "4e9dc3a8d901c3531d965c934f0d414d60e9a9a957e90e04ea906725ba91b7f8",
+      "ultimaConsulta": "2026-12-04T19:03:46+00:00",
       "referenciaCapturadaEm": "2026-11-11T14:32:50+00:00",
       "consultaIntermediada": false,
-      "mudancaDetectadaEm": "2026-11-16T20:29:10+00:00",
-      "ultimoErro": "<urlopen error [Errno 104] Connection reset by peer>"
+      "mudancaDetectadaEm": "2026-12-04T19:03:46+00:00"
     },
     {
       "id": "reforma_tributaria",
@@ -66,12 +65,11 @@
       "url": "https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/programas-e-atividades/reforma-tributaria-do-consumo/legislacao/principais-marcos-regulatorios",
       "estado": "mudanca_detectada",
       "hashReferencia": "012a14f4844f6b3e66a6fc485dc54931e110cb6f6d6b49d8b1c9ecf81f67aef3",
-      "hashObservado": "1841a29d1382b808c0cc9812f61181529b0fb3c95a44ed7dd6dafc4da51d0adc",
-      "ultimaConsulta": "2026-11-26T19:37:37+00:00",
+      "hashObservado": "43fb39344c0e0f17b9ea75211a6b320f0b67374f84595627c0cb9a44dddd319a",
+      "ultimaConsulta": "2026-12-04T19:03:46+00:00",
       "referenciaCapturadaEm": "2026-11-11T14:32:50+00:00",
       "consultaIntermediada": false,
-      "mudancaDetectadaEm": "2026-11-17T19:11:41+00:00",
-      "ultimoErro": "<urlopen error [Errno 104] Connection reset by peer>"
+      "mudancaDetectadaEm": "2026-12-04T19:03:46+00:00"
     },
     {
       "id": "reforma_orientacoes",
@@ -80,18 +78,20 @@
       "url": "https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/julho/receita-federal-e-comite-gestor-do-ibs-publicam-o-cronograma-de-implementacao-dos-documentos-fiscais-eletronicos-da-reforma-tributaria-do-consumo",
       "estado": "mudanca_detectada",
       "hashReferencia": "aebca686da08a5d2d17c07c15d5c5893ccafefbcb13e88fbd40b237fbca1861e",
-      "hashObservado": "0df1ce1f83bcfc12afbeb043d1fbf2705e657be3a76524d540958acc52d2654c",
-      "ultimaConsulta": "2026-11-26T19:37:37+00:00",
+      "hashObservado": "81db313f79e8d5b460f2644510d52d62ecb8e004e97f88684785e8e7105e64c9",
+      "ultimaConsulta": "2026-12-04T19:03:46+00:00",
       "referenciaCapturadaEm": "2026-11-11T14:32:50+00:00",
       "consultaIntermediada": false,
-      "mudancaDetectadaEm": "2026-11-16T20:29:10+00:00",
-      "ultimoErro": "<urlopen error [Errno 104] Connection reset by peer>"
+      "mudancaDetectadaEm": "2026-12-04T19:03:46+00:00"
     }
   ],
   "aplicacaoAutomaticaDeAliquotas": false,
   "novosAlertas": [
     "Código Tributário Municipal (Lei 883/2017)",
     "Lei Municipal 966/2023 — base do ISS",
-    "Publicações legislativas do Município"
+    "Publicações legislativas do Município",
+    "Acervo de normas da Receita Federal",
+    "Marcos regulatórios da Reforma Tributária",
+    "Cronograma de documentos fiscais da RTC"
   ]
 }
