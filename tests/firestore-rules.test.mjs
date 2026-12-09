@@ -48,6 +48,15 @@ try {
       nome: 'Motorista saneado', secretaria_id: 'sec-b', motorista: true, privacidade_migrada: true
     });
     await setDoc(doc(db, 'cpfs', '12345678901'), { servidor_id: 'servidor-a' });
+    // Completar Pix (secretaria e Contabilidade): cadastro antigo e migrado sem área privada.
+    await setDoc(doc(db, 'servidores', 'pix-legado'), {
+      nome: 'Pix legado', secretaria_id: 'sec-a', grupo: 'DEMAIS_SERVIDORES', cargo_funcao: 'Enfermeira',
+      motorista: false, cpf: '11144477735', chave_pix: '11144477735'
+    });
+    await setDoc(doc(db, 'servidores', 'pix-sem-privado'), {
+      nome: 'Sem privado', secretaria_id: 'sec-a', grupo: 'DEMAIS_SERVIDORES', cargo_funcao: 'Técnico',
+      motorista: false, privacidade_migrada: true, tem_pix: false
+    });
     await setDoc(doc(db, 'cpfs', '10987654321'), { servidor_id: 'servidor-b' });
     await setDoc(doc(db, 'solicitacoes', 'antiga-com-dados'), {
       servidor_id: 'servidor-a', secretaria_id: 'sec-a', interna: false, visivel_secretaria: true, numero: '0001/2026',
@@ -194,6 +203,23 @@ try {
     uid: 'admin', nome: 'Administrador', acao: 'fiscal.aliquotas',
     detalhe: {}, em: serverTimestamp()
   }));
+
+  // Cadastro antigo: a secretaria completa o Pix no próprio cadastro, sem migrar e sem mexer no CPF.
+  await assertSucceeds(setDoc(doc(db('secretaria-a'), 'servidores', 'pix-legado'),
+    { chave_pix: 'enf@saude.mg', tem_pix: true, pix_tipo: 'email' }, { merge: true }));
+  await assertFails(setDoc(doc(db('secretaria-a'), 'servidores', 'pix-legado'), { cpf: '52998224725' }, { merge: true }));
+  await assertFails(setDoc(doc(db('secretaria-b'), 'servidores', 'pix-legado'), { chave_pix: 'x@y.z' }, { merge: true }));
+  // Contabilidade edita cadastro antigo (antes a regra lia um campo ausente e negava tudo).
+  await assertSucceeds(setDoc(doc(db('operador'), 'servidores', 'pix-legado'),
+    { chave_pix: 'contab@pref.mg', tem_pix: true }, { merge: true }));
+  await assertFails(setDoc(doc(db('operador'), 'servidores', 'pix-legado'), { cpf: '52998224725' }, { merge: true }));
+  // Cadastro migrado com chave no cadastro público continua barrado.
+  await assertFails(setDoc(doc(db('secretaria-a'), 'servidores', 'servidor-saneado'), { chave_pix: 'x@y.z' }, { merge: true }));
+  // Servidor sem área privada (sem CPF): a secretaria cria só a chave Pix, com a secretaria do servidor.
+  await assertFails(setDoc(doc(db('secretaria-b'), 'servidores_privado', 'pix-sem-privado'), { chave_pix: 'x@y.z', secretaria_id: 'sec-a' }));
+  await assertFails(setDoc(doc(db('secretaria-a'), 'servidores_privado', 'pix-sem-privado'), { chave_pix: 'x@y.z', secretaria_id: 'sec-b' }));
+  await assertFails(setDoc(doc(db('secretaria-a'), 'servidores_privado', 'pix-sem-privado'), { chave_pix: 'x@y.z', secretaria_id: 'sec-a', nome: 'campo a mais' }));
+  await assertSucceeds(setDoc(doc(db('secretaria-a'), 'servidores_privado', 'pix-sem-privado'), { chave_pix: 'x@y.z', secretaria_id: 'sec-a' }));
 
   console.log('Firestore Rules: todos os cenários de segurança passaram.');
 } finally {
