@@ -95,9 +95,13 @@ service cloud.firestore {
       // Secretaria completa o cadastro: cargo quando está em branco (ou servidor da própria pasta) e o indicador de Pix.
       allow update: if secretaria()
         && (resource.data.get('secretaria_id', '') == minhaSecretaria() || resource.data.get('motorista', false) == true)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cargo_funcao', 'motorista', 'tem_pix', 'pix_tipo', 'atualizado_em', 'atualizado_por'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cargo_funcao', 'motorista', 'tem_pix', 'pix_tipo', 'chave_pix', 'atualizado_em', 'atualizado_por'])
         && motoristaConfere()
         && (!alterou(['tem_pix']) || request.resource.data.tem_pix == true)
+        // Cadastro antigo (antes da migração LGPD, hoje suspensa) guarda a chave Pix no próprio cadastro:
+        // a secretaria completa ali mesmo, sem migrar. Cadastro migrado guarda em servidores_privado.
+        && (!alterou(['chave_pix']) || (resource.data.get('privacidade_migrada', false) != true
+            && request.resource.data.chave_pix is string && request.resource.data.chave_pix.size() > 0 && request.resource.data.chave_pix.size() <= 140))
         && (!alterou(['cargo_funcao']) || (request.resource.data.cargo_funcao is string && request.resource.data.cargo_funcao.size() > 0
             && (resource.data.get('cargo_funcao', '') == '' || resource.data.get('secretaria_id', '') == minhaSecretaria())));
       // Secretaria cadastra servidor novo na própria pasta, sempre em "Demais Servidores" (só a Contabilidade enquadra).
@@ -117,8 +121,11 @@ service cloud.firestore {
       allow update: if operador()
         && request.resource.data.nome is string
         && request.resource.data.grupo in ['PREFEITO', 'VICE_SECRETARIO_JURIDICO', 'DEMAIS_SERVIDORES']
-        && semDadoPessoal()
-        && (request.resource.data.privacidade_migrada != true
+        // Cadastro antigo (não migrado) pode ter a chave Pix completada no próprio cadastro; CPF continua intocado.
+        && (semDadoPessoal() || (resource.data.get('privacidade_migrada', false) != true
+          && request.resource.data.get('privacidade_migrada', false) != true
+          && !alterou(['cpf', 'cpf_anterior'])))
+        && (request.resource.data.get('privacidade_migrada', false) != true
           || !request.resource.data.keys().hasAny(['cpf', 'chave_pix', 'cpf_anterior']));
       allow delete: if operador(); // a tela só exclui servidor sem nenhuma solicitação
     }
@@ -134,11 +141,22 @@ service cloud.firestore {
       );
       allow list: if lePrivado(resource.data.secretaria_id);
       allow create: if operador() || (secretaria() && request.resource.data.secretaria_id == minhaSecretaria()
-        && request.resource.data.cpf is string && request.resource.data.cpf.size() == 11);
+        && request.resource.data.cpf is string && request.resource.data.cpf.size() == 11)
+        // Servidor cadastrado sem CPF: a secretaria inclui só a chave Pix (da própria pasta, ou de motorista).
+        || (secretaria()
+          && request.resource.data.keys().hasOnly(['chave_pix', 'secretaria_id'])
+          && request.resource.data.chave_pix is string && request.resource.data.chave_pix.size() > 0 && request.resource.data.chave_pix.size() <= 140
+          && exists(/databases/$(database)/documents/servidores/$(id))
+          && request.resource.data.secretaria_id == get(/databases/$(database)/documents/servidores/$(id)).data.get('secretaria_id', '')
+          && (request.resource.data.secretaria_id == minhaSecretaria()
+            || get(/databases/$(database)/documents/servidores/$(id)).data.get('motorista', false) == true));
       // Secretaria inclui a chave Pix de quem está sem, troca a chave padrão (o CPF) por outra,
       // ou altera a dos servidores da própria pasta.
       allow update: if operador() || (secretaria()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['chave_pix'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['chave_pix', 'secretaria_id'])
+        // secretaria_id só pode ser gravado igual ao do cadastro público (registros antigos sem o campo)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['secretaria_id'])
+          || request.resource.data.secretaria_id == get(/databases/$(database)/documents/servidores/$(id)).data.get('secretaria_id', ''))
         && request.resource.data.chave_pix is string && request.resource.data.chave_pix.size() > 0
         && (resource.data.get('chave_pix', '') == ''
             || resource.data.get('chave_pix', '') == resource.data.get('cpf', '-')
@@ -219,7 +237,7 @@ service cloud.firestore {
       // O número nunca muda. A Contabilidade não altera a análise do Controle Interno.
       allow update: if solicitante() && !secretaria()
         && request.resource.data.numero == resource.data.numero
-        && (request.resource.data.privacidade_migrada != true
+        && (request.resource.data.get('privacidade_migrada', false) != true
           || !request.resource.data.get('servidor', {}).keys().hasAny(['cpf', 'chave_pix', 'cpf_anterior']))
         && !(contabilidade() && alterou(['analise']));
       allow delete: if admin();

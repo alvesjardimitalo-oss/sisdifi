@@ -289,7 +289,8 @@ export function formPix(sv, aoSalvar = null, { soPix = false } = {}) {
     if (pixNovo && !(await confirmar(`Confira a chave Pix de ${sv.nome} antes de salvar.\n\nTipo: ${TIPOS_PIX_FORM[tipo].nome}\nChave: ${pixNovo.exibir}\n\nEla será a forma de pagamento da diária. Uma chave errada pode causar erro ou atraso no pagamento.`,
       { titulo: 'Conferir a chave Pix', ok: 'Está correta, salvar', nao: 'Voltar e corrigir' }))) return;
     try {
-      await db.atualizar('servidores', sv.id, mud);
+      // Cadastro antigo guarda o Pix no próprio cadastro; o migrado, na área privada com a secretaria do servidor.
+      await db.atualizar('servidores', sv.id, mud, sv.privacidade_migrada === true ? { secretariaPrivado: sv.secretaria_id || null } : { legado: true });
       if (mud.chave_pix) await db.registrarLog('servidor.pix', { nome: sv.nome, tipo, antes: sv.chave_pix || '', depois: mud.chave_pix });
       if (mud.cargo_funcao) await db.registrarLog('servidor.cargo', { nome: sv.nome, antes: sv.cargo_funcao || '', depois: mud.cargo_funcao });
       toast('Cadastro atualizado.');

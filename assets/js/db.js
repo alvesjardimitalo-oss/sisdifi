@@ -248,8 +248,17 @@ export async function migrarDuodecimoLegado() {
  * Servidores: CPF e chave Pix vão para "servidores_privado"; o índice "cpfs/{cpf}" aponta para o servidor.
  * Devolve as operações [ref, dados] para gravar juntas (lote atômico).
  */
-function opsServidor(id, dados, carimbo) {
+function opsServidor(id, dados, carimbo, { legado = false, secretariaPrivado = undefined } = {}) {
   const { publico, privado } = separarServidor(dados);
+  /* Cadastro antigo (antes da migração LGPD, que está suspensa até auditoria):
+     a chave Pix continua no próprio cadastro, como os demais dados dele. Não
+     migra aqui; a migração auditada move tudo junto depois. */
+  if (legado) {
+    const { secretaria_id, ...sensiveis } = privado;
+    return [[doc(fs, 'servidores', id), { ...publico, ...sensiveis, ...carimbo }]];
+  }
+  // A área privada leva a secretaria do servidor: é por ela que as regras deixam a secretaria gravar.
+  if (secretariaPrivado !== undefined && Object.keys(privado).length && !('secretaria_id' in privado)) privado.secretaria_id = secretariaPrivado || null;
   const temDadosPrivados = Object.keys(privado).some(k => k !== 'secretaria_id');
   const marcador = dados.privacidade_migrada === true || temDadosPrivados ? { privacidade_migrada: true } : {};
   const ops = [[doc(fs, 'servidores', id), { ...publico, ...marcador, ...carimbo }]];
@@ -262,9 +271,9 @@ function opsServidor(id, dados, carimbo) {
   }
   return ops;
 }
-async function gravarServidor(id, dados, carimbo) {
+async function gravarServidor(id, dados, carimbo, opcoes = {}) {
   const b = writeBatch(fs);
-  for (const [ref, d] of opsServidor(id, dados, carimbo)) b.set(ref, d, { merge: true });
+  for (const [ref, d] of opsServidor(id, dados, carimbo, opcoes)) b.set(ref, d, { merge: true });
   await b.commit();
 }
 
@@ -309,8 +318,9 @@ export async function salvar(colecao, id, dados, auditoria = null) {
   const ref = await addDoc(collection(fs, colecao), { ...dados, criado_em: serverTimestamp(), criado_por: autor(), ...carimbo });
   return ref.id;
 }
-export async function atualizar(colecao, id, dados) {
-  if (colecao === 'servidores') return gravarServidor(id, dados, { atualizado_em: serverTimestamp(), atualizado_por: autor() });
+/** opcoes (só servidores): { legado: cadastro ainda não migrado, secretariaPrivado: secretaria do servidor para a área privada } */
+export async function atualizar(colecao, id, dados, opcoes = {}) {
+  if (colecao === 'servidores') return gravarServidor(id, dados, { atualizado_em: serverTimestamp(), atualizado_por: autor() }, opcoes);
   const carimbo = { atualizado_em: serverTimestamp(), atualizado_por: autor() };
   if (COLECOES_COM_AUDITORIA_ATOMICA.has(colecao)) {
     const batch = writeBatch(fs);

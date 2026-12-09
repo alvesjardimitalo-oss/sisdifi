@@ -287,6 +287,9 @@ function montarDadosSolicitacao(dados, sv, existente = null) {
  * Formulário da viagem.
  * opcoes: { modo: 'nova'|'editar', servidores: [ids], solicitacao, aoSalvar(dados, idsServidores) }
  */
+// Usuário de secretaria sem secretaria vinculada: as regras negam a gravação; explica antes de a pessoa preencher tudo.
+const SEM_SECRETARIA_VINCULADA = 'Seu usuário não está vinculado a nenhuma secretaria, por isso o sistema não deixa enviar solicitações. Peça à Contabilidade (administrador) para vincular sua secretaria em Usuários.';
+
 function montarFormularioViagem(el, { modo, servidores = [], solicitacao = null, aoSalvar, rascunho = false }) {
   const sol = solicitacao || {};
   let selecionados = [...servidores];
@@ -297,6 +300,7 @@ function montarFormularioViagem(el, { modo, servidores = [], solicitacao = null,
   const multiplo = modo === 'nova';
 
   el.innerHTML = `
+  ${ehSecretaria() && !estado.sessao.secretaria_id ? `<div class="alerta" role="alert">${esc(SEM_SECRETARIA_VINCULADA)}</div>` : ''}
   <form class="grade-form" id="fv" novalidate>
     <div class="col-form">
       <section class="cartao">
@@ -627,6 +631,9 @@ function montarFormularioViagem(el, { modo, servidores = [], solicitacao = null,
     if (modo === 'editar') d.data_solicitacao = sol.data_solicitacao;
     d.destino_uf = (d.destino_uf || '').toUpperCase();
     const erro = $('#erro-fv', el);
+    if (ehSecretaria() && !estado.sessao.secretaria_id) {
+      erro.textContent = SEM_SECRETARIA_VINCULADA; return;
+    }
     const faltando = [];
     if (!selecionados.length) faltando.push('servidor');
     if (!d.secretaria_id) faltando.push('secretaria');
