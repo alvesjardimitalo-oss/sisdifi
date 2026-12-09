@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { conferenciaMensal, vincularFolha, valorEsperado, rotuloCompetencia, buscarDocumentosDaDiferenca, documentosParaConferencia, reconhecerCodigoCaixaExistente, avisosPendentes, classificarArquivo, agruparOPsPorBancoFonte } from '../assets/js/consignacoes-mensal.js';
+import { conferenciaMensal, vincularFolha, valorEsperado, rotuloCompetencia, buscarDocumentosDaDiferenca, documentosParaConferencia, reconhecerCodigoCaixaExistente, avisosPendentes, classificarArquivo, agruparOPsPorBancoFonte, competenciaPelaMinuta, mesAnterior } from '../assets/js/consignacoes-mensal.js';
 import { DESTINOS } from '../assets/js/minuta-pdf.js';
 const [caixa,sicoob,bradesco,pensao]=DESTINOS;
 const arquivo=(destino,valor,numero='2026/1-1')=>({nome:destino+'.pdf',resultado:{avisos:[],registros:[{destino,centavos:valor,numero,data:'28/08/2026',fonte:'1500',fonteCompleta:'1.500.000.0000'}]}});
@@ -123,3 +123,13 @@ assert.match(viewOP, /assets\/img\/brasao\.png/);
 assert.match(viewOP, /mi-op-print-again/);
 assert.doesNotMatch(viewOP, /font:10\.5px\/1\.45/);
 console.log('Memória OP: página A4 real, preview legível e reimpressão mantidos.');
+// Folha paga no dia 30; consignados repassados no mês seguinte.
+{
+  const r = d => ({ data: d });
+  assert.deepEqual(competenciaPelaMinuta([r('03/11/2026'), r('05/11/2026'), r('30/10/2026')]).folha, '2026-10');
+  assert.equal(competenciaPelaMinuta([r('10/11/2026')]).repasse, '2026-11');
+  assert.equal(competenciaPelaMinuta([r('08/01/2027')]).folha, '2026-12');
+  assert.equal(competenciaPelaMinuta([{ data: '' }]), null);
+  assert.equal(mesAnterior('2026-01'), '2025-12');
+  console.log('Competência pela data da minuta: repasse no mês seguinte à folha.');
+}
