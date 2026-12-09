@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {
   saldosDasContas, consignadosPorFonte, etapasDaFolha, normalizarFonte, contaParaFonte,
-  previstoParaConsignacoes, compararPrevistoComMinutas, assinaturaDaFolha, avisosDaConta, novaContaId
+  previstoParaConsignacoes, previstoMudou, auditarLancamentosPorEmpenho, compararPrevistoComMinutas, assinaturaDaFolha, avisosDaConta, novaContaId
 } from '../assets/js/folha-fluxo.js';
 import { analisarResumoVerbas, descontarFolhasProprias, prepararEmpenhos } from '../assets/js/folha-empenhos.js';
 
@@ -113,6 +113,60 @@ t('previsto da folha comparado com as minutas por banco e fonte', () => {
   assert.equal(linhas[0].diferenca, -100);
   assert.equal(linhas[1].folha, 0);
   assert.equal(linhas[1].diferenca, 40);
+});
+
+t('folha lançada envia o previsto sem confirmação e só regrava quando os descontos mudam', () => {
+  const previsao = v => ({ empenhos: [emp(0, { bancos: { Caixa: v, Sicoob: 500, Bradesco: 0, Pensao: 0 } })], primeiro: 5000, ultimo: 5000 });
+  const lancada = previstoParaConsignacoes(previsao(1000), { competencia: '2026-10', situacao: 'lancada', confirmadaEm: null });
+  assert.equal(lancada.situacao, 'lancada');
+  assert.equal(lancada.confirmadaEm, null);
+  assert.equal(lancada.totais['Caixa Econômica Federal'], 1000);
+  assert.equal(lancada.totais.Sicoob, 500);
+  const igual = { ...previstoParaConsignacoes(previsao(1000), { competencia: '2026-10', situacao: 'lancada' }), atualizadoEm: 'x' };
+  assert.equal(previstoMudou(lancada, igual), false);
+  assert.equal(previstoMudou(lancada, previstoParaConsignacoes(previsao(1100), { competencia: '2026-10', situacao: 'lancada' })), true);
+  assert.equal(previstoMudou(lancada, previstoParaConsignacoes(previsao(1000), { competencia: '2026-10' })), true);
+  assert.equal(previstoMudou(lancada, null), true);
+});
+
+t('conferência empenho a empenho aponta qual lançamento está no banco errado', () => {
+  const B = (c = 0, s = 0, b = 0) => ({ Caixa: c, Sicoob: s, Bradesco: b, Pensao: 0 });
+  const previsto = previstoParaConsignacoes({ empenhos: [
+    emp(1, { bancos: B(10000, 0) }),
+    emp(2, { bancos: B(0, 67317) }),
+    emp(3, { bancos: B(5000, 2000) }),
+    emp(4, { bancos: B(0, 0, 3000), fonte: '1.500.000.0000' }),
+    emp(5, { bancos: B(700, 0) })
+  ], primeiro: 5001, ultimo: 5005 }, { competencia: '2026-10', situacao: 'lancada' });
+  const CX = 'Caixa Econômica Federal';
+  const r = (numero, destino, fonteCompleta, centavos) => ({ tipo: 'Guia', numero, destino, fonteCompleta, centavos });
+  const a = auditarLancamentosPorEmpenho(previsto, [
+    r('2026/1-1', CX, '1.540.000.0000', 10000),
+    r('2026/2-1', CX, '1.540.000.0000', 67317),        // Sicoob do empenho 5002 lançado como Caixa
+    r('2026/3-1', CX, '1.540.000.0000', 5000),
+    r('2026/4-1', 'Sicoob', '1.540.000.0000', 2000),
+    r('2026/5-1', 'Bradesco', '1.540.000.0000', 3000)  // fonte errada (folha: 1.500)
+  ]);
+  const banco = a.problemas.find(p => p.tipo === 'banco');
+  assert.equal(banco.empenhos[0].empenho, 5002);
+  assert.equal(banco.empenhos[0].destino, 'Sicoob');
+  assert.equal(banco.documentos[0].numero, '2026/2-1');
+  assert.equal(a.problemas.find(p => p.tipo === 'fonte').empenhos[0].empenho, 5004);
+  assert.equal(a.problemas.find(p => p.tipo === 'nao-lancado').empenhos[0].empenho, 5005);
+  assert.equal(a.conferidos, 3);
+
+  // Guia que junta Caixa e Sicoob do mesmo empenho: aponta a parte do Sicoob.
+  const junta = auditarLancamentosPorEmpenho(previsto, [r('2026/9-1', CX, '1.540.000.0000', 7000)]);
+  const p = junta.problemas.find(x => x.tipo === 'banco');
+  assert.deepEqual(p.empenhos.map(e => e.destino).sort(), [CX, 'Sicoob']);
+  assert.equal(p.valor, 2000);
+
+  // Valor diferente no mesmo banco e fonte; e minuta pelo número do empenho.
+  const v = auditarLancamentosPorEmpenho(previsto, [r('2026/7-1', CX, '1.540.000.0000', 650)]);
+  assert.ok(v.problemas.some(x => x.tipo === 'valor') || v.problemas.some(x => x.tipo === 'sem-empenho'));
+  const porNumero = auditarLancamentosPorEmpenho(previsto, [{ tipo: 'Empenho', numero: '2026/5001-0', destino: 'Sicoob', fonteCompleta: '1540', centavos: 10000 }]);
+  assert.equal(porNumero.problemas[0].tipo, 'banco');
+  assert.equal(porNumero.problemas[0].empenhos[0].empenho, 5001);
 });
 
 // --- o consignado da rescisão não pode contar duas vezes ---

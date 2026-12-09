@@ -26,7 +26,7 @@ import {idDaPlanilha,situacaoDaPlanilha,prepararAba,escreverNaPlanilha,PRIMEIRA_
 import {ouvir,ouvirDoc,salvar,substituir,excluir,campoApagado,tokenGooglePlanilhas} from '../db.js';
 import {carregarMes,salvarMes} from '../consignacoes-mensal.js?v=3.13.0.357fc820';
 import {saldosDasContas,consignadosPorFonte,etapasDaFolha,avisosDaConta,contaParaFonte,rotuloConta,novaContaId,
-  normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes} from '../folha-fluxo.js?v=3.23.0.b39bf8aa';
+  normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes,previstoMudou} from '../folha-fluxo.js?v=3.23.0.6c807555';
 
 const CADASTRO_PENSAO='pensoes-beneficiarios';
 const tipos={principal:'Folha principal',extra:'Folha extra · incentivo federal (dia 10)',decimo:'Adiantamento de 50% do 13º',rescisao:'Rescisões'};
@@ -845,13 +845,14 @@ export function telaFolhaEmpenhos(el){
       esc(rotuloConta(c))+'. Faltam '+dinheiroFolha(-c.restante)+'. Você pode confirmar a folha.</p>').join('');
     $('#fe-checklist').innerHTML='<ul style="list-style:none;padding:0;margin:0 0 12px">'+lista+'</ul>'+avisosSaldo+
       (confirmada?'<p class="fe-ok"><strong>Folha confirmada</strong>'+(confirmacao.por?' por '+esc(confirmacao.por):'')+' em '+esc(new Date(confirmacao.em).toLocaleString('pt-BR'))+'. Os consignados e pensões por fonte foram enviados para <a href="#/consignacoes" id="fe-ir-consig">Consignações por mês</a>.</p>':
-        confirmacao?'<p class="fe-alert">A folha mudou depois da confirmação de '+esc(new Date(confirmacao.em).toLocaleString('pt-BR'))+'. Confirme de novo para atualizar os consignados.</p>':
-        sit.podeConfirmar?'<p class="fe-ok">Tudo pronto. Ao confirmar, os descontos de consignados e pensões por fonte vão para Consignações por mês.</p>':'');
+        confirmacao?'<p class="fe-alert">A folha mudou depois da confirmação de '+esc(new Date(confirmacao.em).toLocaleString('pt-BR'))+'. Os consignados em Consignações por mês já foram atualizados com os valores novos; confirme de novo quando terminar.</p>':
+        sit.podeConfirmar?'<p class="fe-ok">Tudo pronto para confirmar. Os descontos de consignados e pensões por fonte já estão em <a href="#/consignacoes" data-ir-consig>Consignações por mês</a> desde o lançamento da folha.</p>':
+        pacote?'<p class="fe-ok">Os descontos de consignados e pensões desta folha lançada já estão em <a href="#/consignacoes" data-ir-consig>Consignações por mês</a> para comparar com as minutas, mesmo antes da confirmação.</p>':'');
     $('#fe-confirmar-folha').disabled=!sit.podeConfirmar||confirmada;
     $('#fe-confirmar-folha').textContent=confirmacao&&!confirmada?'Confirmar de novo':'Confirmar a folha';
     $('#fe-final').disabled=!confirmada;
-    const irConsig=$('#fe-ir-consig');
-    if(irConsig)irConsig.onclick=()=>{try{sessionStorage.setItem('sisdifi-consignacoes-competencia',competencia);}catch(e){}};
+    for(const irConsig of el.querySelectorAll('#fe-ir-consig,[data-ir-consig]'))
+      irConsig.onclick=()=>{try{sessionStorage.setItem('sisdifi-consignacoes-competencia',competencia);}catch(e){}};
     $('#fe-consignados').innerHTML=pacote?'<h2 style="margin-top:18px;font-size:1rem">Consignados e pensões por fonte de recurso'+(confirmada?'':' · prévia')+'</h2>'+
       '<p class="fe-muted">Valores descontados pelo RH, agrupados pela fonte de cada empenho. Esta distribuição serve para conferir a minuta.</p>'+
       tabelaConsignados(consignadosPorFonte(pacote.previsao.empenhos)):'';
@@ -1103,9 +1104,24 @@ export function telaFolhaEmpenhos(el){
       a.download='lancamento-folha-'+competencia+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     };
   }
+  /* Os consignados e pensões vão para Consignações assim que a folha é
+     lançada, sem esperar a confirmação: o comparativo com as minutas de
+     arrecadação não pode depender de saldo bancário ou de como o financeiro
+     pagou. A confirmação só muda a situação de "lançada" para "confirmada". */
+  function sincronizarPrevisto(pacote){
+    if(!uid||carregando||!pacote?.previsao?.empenhos?.length)return;
+    const confirmada=confirmadaValida(pacote);
+    const novo=previstoParaConsignacoes(pacote.previsao,{competencia,
+      situacao:confirmada?'confirmada':'lancada',confirmadaEm:confirmada?confirmacao.em:null,
+      assinatura:assinaturaAtual(pacote)});
+    if(!previstoMudou(novo,previstoFolha))return;
+    previstoFolha={...novo,atualizadoEm:new Date().toISOString()};
+    persistir();
+  }
   function render(){
     if(!ativa)return;
     const pacote=montar();
+    sincronizarPrevisto(pacote);
     const sit=situacaoGeral(pacote);
     renderArquivos();renderPessoas();renderNumeracao(pacote);
     const sitContas=renderContas(pacote);
@@ -1291,7 +1307,7 @@ export function telaFolhaEmpenhos(el){
     const botao=$('#fe-confirmar-folha');botao.disabled=true;
     try{
       const assinatura=assinaturaAtual(pacote),em=new Date().toISOString();
-      const previsto=previstoParaConsignacoes(pacote.previsao,{competencia,confirmadaEm:em,assinatura});
+      const previsto={...previstoParaConsignacoes(pacote.previsao,{competencia,confirmadaEm:em,assinatura}),atualizadoEm:em};
       const mes=await carregarMes(uid,competencia);
       // Os totais do RH viram o "valor esperado" de cada banco na conferência das minutas.
       await salvarMes(uid,competencia,{...mes,previstoFolha:previsto,esperados:{...(mes.esperados||{}),...previsto.totais}});

@@ -187,13 +187,22 @@ export function assinaturaDaFolha(empenhos = [], contas = [], saldos = {}) {
 }
 
 /** Pacote gravado em Consignações por mês quando a folha é confirmada. */
-export function previstoParaConsignacoes(previsao, { competencia, confirmadaEm = new Date().toISOString(), assinatura = '' } = {}) {
+export function previstoParaConsignacoes(previsao, { competencia, confirmadaEm = new Date().toISOString(), assinatura = '', situacao = 'confirmada' } = {}) {
   const c = consignadosPorFonte(previsao?.empenhos || []);
   return {
-    competencia, confirmadaEm, assinatura,
+    competencia, situacao, confirmadaEm: situacao === 'confirmada' ? confirmadaEm : null, assinatura,
     primeiro: previsao?.primeiro ?? null, ultimo: previsao?.ultimo ?? null,
     itens: c.itens, pendentes: c.pendentes, totais: c.totais, total: c.total
   };
+}
+
+/**
+ * Diz se dois previstos trazem valores diferentes (ignora as datas), para a
+ * folha lançada só regravar Consignações quando algum desconto mudar.
+ */
+export function previstoMudou(a, b) {
+  const chave = p => p ? JSON.stringify([p.competencia, p.situacao || 'confirmada', p.assinatura || '', p.primeiro, p.ultimo, p.itens, p.pendentes, p.totais]) : '';
+  return chave(a) !== chave(b);
 }
 
 /**
@@ -220,4 +229,121 @@ export function compararPrevistoComMinutas(previsto, minutas = []) {
 
 function dinheiro(c) {
   return (Number(c || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+/**
+ * Confere a minuta empenho a empenho contra a folha, para dizer QUAL empenho
+ * foi lançado errado pela Contabilidade, e não só quanto sobra ou falta.
+ *
+ * Do lado da folha, cada item é o desconto de um empenho para um banco numa
+ * fonte. Do lado da minuta, cada registro é uma guia/empenho com banco, fonte
+ * e valor. A ordem de busca vai do vínculo mais forte ao mais fraco:
+ *  1. mesmo número de empenho (minuta em layout de empenho);
+ *  2. mesmo banco, fonte e valor (lançamento certo);
+ *  3. mesmo banco e fonte, somando vários empenhos numa guia só;
+ *  4. mesma fonte e valor em OUTRO banco → banco errado;
+ *  5. mesmo banco e valor em OUTRA fonte → fonte errada;
+ *  6. guia que soma descontos de bancos diferentes (até 3) → parte no banco errado;
+ *  7. mesmo banco e fonte com valor diferente → valor divergente.
+ * O que sobra fica como "não lançado" (folha) ou "sem empenho na folha" (minuta).
+ * Nada é alterado: é indicação para conferência.
+ */
+export function auditarLancamentosPorEmpenho(previsto, registros = []) {
+  const folha = [];
+  for (const g of previsto?.itens || [])
+    for (const e of g.empenhos || [])
+      folha.push({ empenho: e.empenho, lotacao: e.lotacao, secretaria: e.secretaria || '', destino: g.destino,
+        fonteCompleta: normalizarFonte(g.fonteCompleta), valor: e.valor, usado: false });
+  const minuta = registros.filter(r => r && Number.isSafeInteger(r.centavos) && r.centavos > 0)
+    .map(r => ({ ...r, fonteNorm: normalizarFonte(r.fonteCompleta || r.fonte), usado: false }));
+  const ok = [], problemas = [];
+  const doc = r => ({ tipo: r.tipo || 'Documento', numero: r.numero, destino: r.destino || 'Não classificado',
+    fonteCompleta: r.fonteNorm, valor: r.centavos, arquivo: r.arquivo || '', pagina: r.pagina ?? null });
+  const emp = f => ({ empenho: f.empenho, lotacao: f.lotacao, secretaria: f.secretaria, destino: f.destino, fonteCompleta: f.fonteCompleta, valor: f.valor });
+  const livresF = cond => folha.filter(f => !f.usado && cond(f));
+  const livresM = cond => minuta.filter(r => !r.usado && cond(r));
+  const usar = (fs, rs) => { for (const x of [...fs, ...rs]) x.usado = true; };
+  const numeroEmpenho = r => { const m = String(r.numero || '').match(/\/(\d+)/); return m ? Number(m[1]) : null; };
+
+  // 1. Número do empenho na minuta.
+  for (const r of livresM(r => /empenho/i.test(r.tipo || ''))) {
+    const n = numeroEmpenho(r);
+    const cands = livresF(f => Number(f.empenho) === n && f.fonteCompleta === r.fonteNorm);
+    const f = cands.find(f => f.destino === r.destino && f.valor === r.centavos)
+      || cands.find(f => f.valor === r.centavos) || cands.find(f => f.destino === r.destino);
+    if (!f) continue;
+    usar([f], [r]);
+    if (f.destino === r.destino && f.valor === r.centavos) ok.push({ empenhos: [emp(f)], documentos: [doc(r)] });
+    else if (f.destino !== r.destino)
+      problemas.push({ tipo: 'banco', empenhos: [emp(f)], documentos: [doc(r)], valor: f.valor,
+        texto: `Empenho ${f.empenho}: na folha o desconto é ${f.destino}, mas foi lançado como ${r.destino || 'receita não classificada'}.` });
+    else problemas.push({ tipo: 'valor', empenhos: [emp(f)], documentos: [doc(r)], valor: r.centavos - f.valor,
+      texto: `Empenho ${f.empenho}: folha ${dinheiro(f.valor)}, minuta ${dinheiro(r.centavos)} (${r.destino}).` });
+  }
+  // 2. Banco, fonte e valor iguais.
+  for (const r of livresM(() => true)) {
+    const f = livresF(f => f.destino === r.destino && f.fonteCompleta === r.fonteNorm && f.valor === r.centavos)[0];
+    if (f) { usar([f], [r]); ok.push({ empenhos: [emp(f)], documentos: [doc(r)] }); }
+  }
+  // 3. Uma guia somando vários empenhos do mesmo banco e fonte.
+  for (const r of livresM(() => true)) {
+    const fs = combinacaoQueSoma(livresF(f => f.destino === r.destino && f.fonteCompleta === r.fonteNorm), r.centavos);
+    if (fs) { usar(fs, [r]); ok.push({ empenhos: fs.map(emp), documentos: [doc(r)] }); }
+  }
+  // 4. Mesma fonte e valor, outro banco.
+  for (const r of livresM(() => true)) {
+    const f = livresF(f => f.destino !== r.destino && f.fonteCompleta === r.fonteNorm && f.valor === r.centavos)[0];
+    if (!f) continue;
+    usar([f], [r]);
+    problemas.push({ tipo: 'banco', empenhos: [emp(f)], documentos: [doc(r)], valor: f.valor,
+      texto: `Empenho ${f.empenho} (lotação ${f.lotacao}): na folha o desconto de ${dinheiro(f.valor)} é ${f.destino}, mas foi lançado como ${r.destino || 'receita não classificada'} (${r.tipo || 'documento'} ${r.numero}).` });
+  }
+  // 5. Mesmo banco e valor, outra fonte.
+  for (const r of livresM(() => true)) {
+    const f = livresF(f => f.destino === r.destino && f.fonteCompleta !== r.fonteNorm && f.valor === r.centavos)[0];
+    if (!f) continue;
+    usar([f], [r]);
+    problemas.push({ tipo: 'fonte', empenhos: [emp(f)], documentos: [doc(r)], valor: f.valor,
+      texto: `Empenho ${f.empenho} (lotação ${f.lotacao}): ${f.destino} de ${dinheiro(f.valor)} é da fonte ${f.fonteCompleta} na folha, mas foi lançado na fonte ${r.fonteNorm} (${r.tipo || 'documento'} ${r.numero}).` });
+  }
+  // 6. Guia que junta descontos de bancos diferentes da mesma fonte.
+  for (const r of livresM(() => true)) {
+    const fs = combinacaoQueSoma(livresF(f => f.fonteCompleta === r.fonteNorm), r.centavos);
+    if (!fs || fs.every(f => f.destino === r.destino)) continue;
+    usar(fs, [r]);
+    const errados = fs.filter(f => f.destino !== r.destino);
+    problemas.push({ tipo: 'banco', empenhos: fs.map(emp), documentos: [doc(r)], valor: errados.reduce((s, f) => s + f.valor, 0),
+      texto: `${r.tipo || 'Documento'} ${r.numero} (${r.destino || 'não classificado'}, ${dinheiro(r.centavos)}) junta descontos de outro banco: ` +
+        errados.map(f => `empenho ${f.empenho} é ${f.destino} (${dinheiro(f.valor)})`).join('; ') + '.' });
+  }
+  // 7. Mesmo banco e fonte, valor diferente (pareia pelo valor mais próximo).
+  for (const r of livresM(() => true)) {
+    const cands = livresF(f => f.destino === r.destino && f.fonteCompleta === r.fonteNorm)
+      .sort((a, b) => Math.abs(a.valor - r.centavos) - Math.abs(b.valor - r.centavos));
+    const f = cands[0];
+    if (!f || livresM(x => x.destino === r.destino && x.fonteNorm === r.fonteNorm).length !== 1 || cands.length !== 1) continue;
+    usar([f], [r]);
+    problemas.push({ tipo: 'valor', empenhos: [emp(f)], documentos: [doc(r)], valor: r.centavos - f.valor,
+      texto: `Empenho ${f.empenho} (lotação ${f.lotacao}), ${f.destino} fonte ${f.fonteCompleta}: folha ${dinheiro(f.valor)}, minuta ${dinheiro(r.centavos)} (${r.tipo || 'documento'} ${r.numero}).` });
+  }
+  for (const f of livresF(() => true))
+    problemas.push({ tipo: 'nao-lancado', empenhos: [emp(f)], documentos: [], valor: f.valor,
+      texto: `Empenho ${f.empenho} (lotação ${f.lotacao}): desconto de ${dinheiro(f.valor)} para ${f.destino}, fonte ${f.fonteCompleta}, não encontrado na minuta.` });
+  for (const r of livresM(() => true))
+    problemas.push({ tipo: 'sem-empenho', empenhos: [], documentos: [doc(r)], valor: r.centavos,
+      texto: `${r.tipo || 'Documento'} ${r.numero}: ${dinheiro(r.centavos)} em ${r.destino || 'receita não classificada'}, fonte ${r.fonteNorm}, sem desconto correspondente na folha.` });
+  const ordem = ['banco', 'fonte', 'valor', 'nao-lancado', 'sem-empenho'];
+  problemas.sort((a, b) => ordem.indexOf(a.tipo) - ordem.indexOf(b.tipo));
+  return { ok, problemas, conferidos: ok.reduce((s, x) => s + x.empenhos.length, 0), totalFolha: folha.length };
+}
+
+// Até 3 itens cuja soma dá exatamente `alvo` (o menor conjunto primeiro).
+function combinacaoQueSoma(itens, alvo) {
+  const n = Math.min(itens.length, 60);
+  for (let i = 0; i < n; i++) if (itens[i].valor === alvo) return [itens[i]];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++)
+    if (itens[i].valor + itens[j].valor === alvo) return [itens[i], itens[j]];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = j + 1; k < n; k++)
+    if (itens[i].valor + itens[j].valor + itens[k].valor === alvo) return [itens[i], itens[j], itens[k]];
+  return null;
 }
