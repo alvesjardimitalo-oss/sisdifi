@@ -133,3 +133,14 @@ console.log('Memória OP: página A4 real, preview legível e reimpressão manti
   assert.equal(mesAnterior('2026-01'), '2025-12');
   console.log('Competência pela data da minuta: repasse no mês seguinte à folha.');
 }
+// Pensão alimentícia não tem minuta: entra pelo total da folha e não gera "falta".
+{
+  const so = [arquivo(caixa,100000),arquivo(sicoob,100000),arquivo(bradesco,30000)];
+  const c = conferenciaMensal(so,{[caixa]:100000,[sicoob]:100000,[bradesco]:30000,[pensao]:196351});
+  const p = c.blocos.find(b=>b.destino===pensao);
+  assert.equal(p.semMinuta,true); assert.equal(p.diferenca,0); assert.equal(p.total,196351);
+  assert.equal(c.conferido,true); assert.equal(c.investigacoes.length,0); assert.equal(c.diferenca,0);
+  const semFolha = conferenciaMensal(so,{[caixa]:100000,[sicoob]:100000,[bradesco]:30000});
+  assert.equal(semFolha.blocos[3].diferenca,null); assert.equal(semFolha.esperado,230000);
+  console.log('Pensão alimentícia: sem minuta, conferida pelo total da folha.');
+}
