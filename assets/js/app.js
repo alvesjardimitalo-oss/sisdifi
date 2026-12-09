@@ -20,7 +20,7 @@ import { telaParametros, telaUsuarios, telaImportar, telaAuditoria, telaConta } 
 import { telaImprimir } from './views/imprimir.js';
 import { telaConferencia } from './views/conferencia.js';
 import { telaRelatorio } from './views/relatorio.js';
-import { telaConsignacoes } from './views/consignacoes.js?v=3.13.2.01bda51b';
+import { telaConsignacoes } from './views/consignacoes.js?v=3.13.2.f5a63e4c';
 import { telaDuodecimo } from './views/duodecimo.js?v=3.14.1.2abfd0c6';
 import { telaRetencoes } from './views/retencoes.js?v=3.22.0.294bc0ac';
 import { telaCopasa } from './views/copasa.js?v=3.22.0.b19a4d74';
