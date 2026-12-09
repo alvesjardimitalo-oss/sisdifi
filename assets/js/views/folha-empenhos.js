@@ -26,7 +26,7 @@ import {idDaPlanilha,situacaoDaPlanilha,prepararAba,escreverNaPlanilha,PRIMEIRA_
 import {ouvir,ouvirDoc,salvar,substituir,excluir,campoApagado,tokenGooglePlanilhas} from '../db.js';
 import {carregarMes,salvarMes} from '../consignacoes-mensal.js?v=3.13.0.eb2067b6';
 import {saldosDasContas,consignadosPorFonte,etapasDaFolha,avisosDaConta,contaParaFonte,rotuloConta,novaContaId,
-  normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes,previstoMudou,consignadosPorServidor} from '../folha-fluxo.js?v=3.23.0.79a45e18';
+  normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes,previstoMudou,consignadosPorServidor} from '../folha-fluxo.js?v=3.23.0.f8a43282';
 
 const CADASTRO_PENSAO='pensoes-beneficiarios';
 const tipos={principal:'Folha principal',extra:'Folha extra · incentivo federal (dia 10)',decimo:'Adiantamento de 50% do 13º',rescisao:'Rescisões'};
