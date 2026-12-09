@@ -24,9 +24,9 @@ import {abrirAssistente} from './folha-assistente.js?v=0.c52abb25.e485a7bc.34c32
 import {linhasDeLancamento,COLUNAS_DESCONTO,linhasDaPlanilha,textoParaColar} from '../folha-lancamento.js?v=0.06922c72.06922c72.06922c72';
 import {idDaPlanilha,situacaoDaPlanilha,prepararAba,escreverNaPlanilha,PRIMEIRA_LINHA} from '../folha-planilha-google.js?v=0.61d2fad0.61d2fad0.61d2fad0';
 import {ouvir,ouvirDoc,salvar,substituir,excluir,campoApagado,tokenGooglePlanilhas} from '../db.js';
-import {carregarMes,salvarMes} from '../consignacoes-mensal.js?v=3.13.0.05afc264';
+import {carregarMes,salvarMes} from '../consignacoes-mensal.js?v=3.13.0.eb2067b6';
 import {saldosDasContas,consignadosPorFonte,etapasDaFolha,avisosDaConta,contaParaFonte,rotuloConta,novaContaId,
-  normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes,previstoMudou} from '../folha-fluxo.js?v=3.23.0.6c807555';
+  normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes,previstoMudou} from '../folha-fluxo.js?v=3.23.0.fe742561';
 
 const CADASTRO_PENSAO='pensoes-beneficiarios';
 const tipos={principal:'Folha principal',extra:'Folha extra · incentivo federal (dia 10)',decimo:'Adiantamento de 50% do 13º',rescisao:'Rescisões'};
@@ -858,7 +858,8 @@ export function telaFolhaEmpenhos(el){
       tabelaConsignados(consignadosPorFonte(pacote.previsao.empenhos)):'';
     const cs=pacote?conferirConsignadosFolha(pacote.previsao.empenhos,minutas):[];
     $('#fe-bancos').innerHTML=pacote?'<div class="fe-scroll"><table><thead><tr><th>Banco/desconto</th><th>RH</th><th>Minuta</th><th>Diferença</th><th>Situação</th></tr></thead><tbody>'+
-      cs.map(c=>'<tr><td>'+esc(c.banco)+'</td><td>'+dinheiroFolha(c.esperado)+'</td><td>'+dinheiroFolha(c.minuta)+'</td>'+
+      cs.map(c=>c.banco==='Pensao'?'<tr><td>Pensão alimentícia</td><td>'+dinheiroFolha(c.esperado)+'</td><td>—</td><td class="fe-money">—</td><td>Sem minuta: OP única, conferida pela soma das liquidações abaixo</td></tr>':
+        '<tr><td>'+esc(c.banco)+'</td><td>'+dinheiroFolha(c.esperado)+'</td><td>'+dinheiroFolha(c.minuta)+'</td>'+
         '<td class="fe-money">'+dinheiroFolha(c.diferenca)+'</td><td>'+(c.conferido?'Total conferido':minutas.length?'Diferença':'Aguardando minuta')+'</td></tr>').join('')+'</tbody></table></div>'+
       (!minutas.length?'<p class="fe-muted">Nenhuma minuta consultada. Depois do lançamento, importe as minutas em Consignações por mês e clique em Consultar minutas.</p>':'')+
       '<p class="fe-muted">A igualdade do total por banco não prova que cada guia está vinculada à lotação correta. A comparação por fonte fica em Consignações por mês.</p>':'';

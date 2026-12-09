@@ -169,6 +169,14 @@ t('conferência empenho a empenho aponta qual lançamento está no banco errado'
   assert.equal(porNumero.problemas[0].empenhos[0].empenho, 5001);
 });
 
+t('pensão fica fora da conferência empenho a empenho (não tem minuta)', () => {
+  const previsto = previstoParaConsignacoes({ empenhos: [emp(1, { bancos: { Caixa: 1000, Sicoob: 0, Bradesco: 0, Pensao: 56735 } })], primeiro: 5001, ultimo: 5001 },
+    { competencia: '2026-10', situacao: 'lancada' });
+  const a = auditarLancamentosPorEmpenho(previsto, [{ tipo: 'Guia', numero: '2026/1-1', destino: 'Caixa Econômica Federal', fonteCompleta: '1.540.000.0000', centavos: 1000 }]);
+  assert.equal(a.problemas.length, 0);
+  assert.equal(a.totalFolha, 1);
+});
+
 // --- o consignado da rescisão não pode contar duas vezes ---
 const brl = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 function resumo(tipo, codigo, fixa, descontos) {

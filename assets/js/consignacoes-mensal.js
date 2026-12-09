@@ -125,11 +125,18 @@ export function buscarDocumentosDaDiferenca(registros, diferenca, limite = 5) {
   }
   return combinacoes;
 }
-export function conferenciaMensal(arquivos, esperados = {}) {
+/* A pensão alimentícia não tem minuta de arrecadação: é uma OP única com uma
+   liquidação por beneficiária, conferida pela soma dos descontos da folha na
+   tela da folha. Destinos em `semMinuta` entram pelo valor esperado (a folha)
+   e ficam fora da comparação com as minutas. */
+export const DESTINOS_SEM_MINUTA = [DESTINOS[3]];
+export function conferenciaMensal(arquivos, esperados = {}, { semMinuta = DESTINOS_SEM_MINUTA } = {}) {
   const registros = arquivos.flatMap(a => a.resultado.registros.map(r => ({...r, arquivo:a.nome})));
   const blocos = DESTINOS.map(destino => {
-    const rs = registros.filter(r=>r.destino===destino), total = rs.reduce((s,r)=>s+r.centavos,0);
     const esperado = Number.isSafeInteger(esperados[destino]) ? esperados[destino] : null;
+    if (semMinuta.includes(destino))
+      return { destino, semMinuta:true, registros:[], arquivos:0, total:esperado ?? 0, esperado, diferenca:esperado === null ? null : 0 };
+    const rs = registros.filter(r=>r.destino===destino), total = rs.reduce((s,r)=>s+r.centavos,0);
     return { destino, registros:rs, arquivos:arquivos.filter(a=>a.resultado.registros.some(r=>r.destino===destino)).length, total, esperado, diferenca:esperado === null ? null : total-esperado };
   });
   const trocas = [], investigacoes = [];
@@ -146,11 +153,11 @@ export function conferenciaMensal(arquivos, esperados = {}) {
         candidatos:combinacoes.filter(c => c.length === 1).map(c => c[0]), combinacoes });
       investigacoes.push({ falta:falta.destino, sobra:sobra.destino, valor, exata, combinacoes, proximos });
     }
-  const conhecidos = blocos.reduce((s,b)=>s+b.total,0), completo = blocos.every(b=>b.esperado !== null);
+  const conhecidos = blocos.reduce((s,b)=>s+b.total,0), completo = blocos.every(b=>b.semMinuta || b.esperado !== null);
   const naoClassificados = registros.filter(r=>!DESTINOS.includes(r.destino));
-  return {blocos,trocas,investigacoes,naoClassificados,total:conhecidos, esperado:completo?blocos.reduce((s,b)=>s+b.esperado,0):null,
-    diferenca:completo?blocos.reduce((s,b)=>s+b.diferenca,0):null,
-    conferido:completo && blocos.every(b=>b.arquivos>0 && b.diferenca===0) && !naoClassificados.length && !arquivos.some(a=>avisosPendentes(a).length)};
+  return {blocos,trocas,investigacoes,naoClassificados,total:conhecidos, esperado:completo?blocos.reduce((s,b)=>s+(b.esperado??0),0):null,
+    diferenca:completo?blocos.reduce((s,b)=>s+(b.diferenca??0),0):null,
+    conferido:completo && blocos.every(b=>(b.semMinuta||b.arquivos>0) && b.diferenca===0) && !naoClassificados.length && !arquivos.some(a=>avisosPendentes(a).length)};
 }
 // Cada OP extraorçamentária corresponde a um destino (banco/desconto) e UMA fonte completa.
 // A soma usa centavos dos registros da minuta, nunca totais repetidos no rodapé do PDF.

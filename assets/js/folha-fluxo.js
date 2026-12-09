@@ -250,7 +250,8 @@ function dinheiro(c) {
  */
 export function auditarLancamentosPorEmpenho(previsto, registros = []) {
   const folha = [];
-  for (const g of previsto?.itens || [])
+  // Pensão não tem minuta: é OP única conferida pela soma na tela da folha.
+  for (const g of (previsto?.itens || []).filter(g => g.destino !== DESTINOS[3]))
     for (const e of g.empenhos || [])
       folha.push({ empenho: e.empenho, lotacao: e.lotacao, secretaria: e.secretaria || '', destino: g.destino,
         fonteCompleta: normalizarFonte(g.fonteCompleta), valor: e.valor, usado: false });
