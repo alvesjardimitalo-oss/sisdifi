@@ -2,7 +2,7 @@ import { esc } from '../ui.js';
 import { pode, estado } from '../estado.js';
 import { DESTINOS, extrairMinuta, agruparMinuta } from '../minuta-pdf.js';
 import { lerDoc } from '../db.js';
-import { compararPrevistoComMinutas, auditarLancamentosPorEmpenho } from '../folha-fluxo.js?v=3.23.0.79a45e18';
+import { compararPrevistoComMinutas, auditarLancamentosPorEmpenho } from '../folha-fluxo.js?v=3.23.0.f8a43282';
 import { MESES, rotuloCompetencia, valorEsperado, vincularFolha, conferenciaMensal, carregarMes, salvarMes, agruparOPsPorBancoFonte, reconhecerCodigoCaixaExistente, classificarArquivo, avisosPendentes, competenciaPelaMinuta, mesAnterior } from '../consignacoes-mensal.js?v=3.13.0.eb2067b6';
 const moeda = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export function telaConsignacoes(el) {
@@ -295,45 +295,53 @@ export function telaConsignacoes(el) {
   const gruposDaFolha=()=>(previstoFolha?.itens||[]).filter(g=>g.destino!==PENSAO).map(g=>({destino:g.destino,fonte:g.fonte,fonteCompleta:g.fonteCompleta,fonteNome:'',origem:'folha',
     total:g.total,guias:g.empenhos.length,registros:g.empenhos.map(e=>({tipo:'Empenho',numero:e.empenho,data:'—',arquivo:'Lotação '+e.lotacao,centavos:e.valor}))}));
   // Empenho a empenho: qual lançamento da minuta não bate com o desconto da folha.
-  const ROTULO_PROBLEMA={troca:'Banco trocado na guia',banco:'Banco errado',fonte:'Fonte errada',valor:'Valor diferente','nao-lancado':'Não lançado na minuta','sem-empenho':'Sem desconto na folha'};
+  const ROTULO_PROBLEMA={troca:'Banco trocado',valor:'Valor de banco errado','nao-lancado':'Empenho sem guia','sem-empenho':'Guia sem empenho na folha'};
   function renderAuditoria() {
     const registros=arquivos.flatMap(a=>a.resultado.registros.map(r=>({...r,arquivo:a.nome})));
     const a=auditarLancamentosPorEmpenho(previstoFolha,registros);
-    if(!a.problemas.length)return '<section class="mi-card mi-ok-empenhos"><h3>Conferência empenho a empenho</h3><p class="mi-ok"><strong>Todos os '+a.totalFolha+' descontos da folha foram encontrados na minuta no banco, fonte e valor certos.</strong></p></section>';
-    const doc=d=>esc(d.tipo)+' '+esc(d.numero)+' · '+esc(d.destino)+' · fonte '+esc(d.fonteCompleta)+' · '+moeda(d.valor)+(d.arquivo?' · '+esc(d.arquivo)+(d.pagina?' p. '+esc(d.pagina):''):'');
-    const movs=c=>'<ul>'+c.map(m=>'<li><strong>'+esc(m.nome||'Servidor')+'</strong>'+(m.matricula?' (matr. '+esc(m.matricula)+')':'')+': '+esc(m.descricao||'empréstimo')+' · verba '+esc(m.codigo)+' · <strong>'+moeda(m.valor)+'</strong> é <strong>'+esc(m.de)+'</strong> na folha e foi lançado como <strong>'+esc(m.para)+'</strong></li>').join('')+'</ul>';
-    const corrigir=p=>p.tipo!=='troca'?esc(p.texto):
-      '<p><strong>Corrija na guia '+esc(p.documentos[0]?.numero||'')+':</strong></p><ul>'+p.correcao.map(c=>'<li>'+esc(c.destino)+': de '+moeda(c.lancado)+' para <strong>'+moeda(c.correto)+'</strong></li>').join('')+'</ul>'+
-      (p.causas.length===1?'<p><strong>Empréstimo lançado no banco errado:</strong></p>'+movs(p.causas[0]):
-       p.causas.length>1?'<p><strong>'+p.causas.length+' combinações possíveis</strong> (confira qual foi):</p>'+p.causas.map((c,i)=>'<p>Possibilidade '+(i+1)+':</p>'+movs(c)).join(''):
-       '<p class="mi-diferenca">'+esc(p.texto.replace(/^.*?\.\s*Corrija:[^.]*\.\s*/,''))+'</p>');
+    if(!a.problemas.length)return '<section class="mi-card mi-ok-empenhos"><h3>Conferência empenho a empenho</h3><p class="mi-ok"><strong>Os '+a.totalFolha+' empenhos da folha conferem com as guias da minuta, banco por banco.</strong></p></section>';
+    const BANCOS=DESTINOS.slice(0,3), curto=d=>d==='Caixa Econômica Federal'?'Caixa':d;
+    const valores=b=>BANCOS.filter(d=>b[d]).map(d=>esc(curto(d))+' '+moeda(b[d])).join(' · ')||'—';
+    const movs=(c,lancado=true)=>'<ul>'+c.map(m=>'<li><strong>'+esc(m.nome||'Servidor')+'</strong>'+(m.matricula?' (matr. '+esc(m.matricula)+')':'')+': '+esc(m.descricao||'empréstimo')+' · verba '+esc(m.codigo)+' · <strong>'+moeda(m.valor)+'</strong>'+
+      (lancado?' é <strong>'+esc(curto(m.de))+'</strong> na folha e foi lançado como <strong>'+esc(curto(m.para))+'</strong>':' não foi lançado em '+esc(curto(m.de)))+'</li>').join('')+'</ul>';
+    const corrigir=p=>{
+      if(!p.correcao)return esc(p.texto);
+      let h='<p><strong>'+(p.documentos[0]?'Corrija na '+esc(p.documentos[0].tipo.toLowerCase())+' '+esc(p.documentos[0].numero):'Lance na minuta')+':</strong></p><ul>'+
+        p.correcao.map(c=>'<li>'+esc(curto(c.destino))+': de '+moeda(c.lancado)+' para <strong>'+moeda(c.correto)+'</strong></li>').join('')+'</ul>';
+      if(p.tipo==='troca')h+=p.causas.length===1?'<p><strong>Empréstimo lançado no banco errado:</strong></p>'+movs(p.causas[0]):
+        p.causas.length>1?'<p><strong>'+p.causas.length+' combinações possíveis</strong> (confira qual foi):</p>'+p.causas.map((c,i)=>'<p>Possibilidade '+(i+1)+':</p>'+movs(c)).join(''):
+        previstoFolha.servidores?'<p class="mi-diferenca">Nenhuma troca de até três empréstimos por banco explica a diferença; confira os empréstimos da lotação.</p>':'';
+      if(p.tipo==='valor'&&p.faltas?.length)h+='<p><strong>Empréstimo que bate com o que faltou:</strong></p>'+movs(p.faltas,false);
+      return h;
+    };
     const linhas=a.problemas.map(p=>'<tr><td><strong>'+esc(ROTULO_PROBLEMA[p.tipo]||p.tipo)+'</strong></td><td>'+
-      (p.empenhos.map(e=>'<strong>'+esc(e.empenho)+'</strong> · '+esc(e.destino)+' · '+moeda(e.valor)+'<small>Lotação '+esc(e.lotacao)+(e.secretaria?' · '+esc(e.secretaria):'')+'</small>').join('')||'—')+'</td><td>'+
-      (p.documentos.map(doc).join('<br>')||'—')+'</td><td>'+corrigir(p)+'</td></tr>').join('');
-    const graves=a.problemas.filter(p=>['troca','banco','fonte','valor'].includes(p.tipo)).length;
-    return '<section class="mi-card mi-analise"><h3>Conferência empenho a empenho</h3><p>'+a.conferidos+' de '+a.totalFolha+' descontos da folha conferem com a minuta. '+
-      (graves?'<strong>'+graves+' lançamento(s) com banco, fonte ou valor diferente da folha</strong>; corrija o lançamento indicado.':'Confira os itens abaixo.')+'</p>'+
-      '<div class="mi-tabela"><table><thead><tr><th>Situação</th><th>Empenho da folha</th><th>Lançamento na minuta</th><th>O que corrigir</th></tr></thead><tbody>'+linhas+'</tbody></table></div>'+
-      (previstoFolha.servidores?'':'<p class="mi-aviso">Para apontar o servidor e o empréstimo lançados no banco errado, envie a folha individual (Folha de pagamento nominal) na etapa de arquivos da <a href="#/folha-empenhos">Folha de pagamentos</a>.</p>')+
-      '<small>Cruzamento guia a guia (o mesmo número de guia em cada banco é a mesma liquidação), pelo número do empenho (quando a minuta traz empenho) ou por banco, fonte e valor. Nenhum lançamento é alterado automaticamente; confira no sistema contábil antes de estornar.</small></section>';
+      (p.empenhos.map(e=>'<strong>Empenho '+esc(e.empenho)+'</strong><small>Lotação '+esc(e.lotacao)+(e.secretaria?' · '+esc(e.secretaria):'')+'</small><small>Folha: '+valores(e.bancos)+'</small>').join('')||'—')+'</td><td>'+
+      (p.documentos.map(d=>esc(d.tipo)+' '+esc(d.numero||'(sem número)')+'<small>Minuta: '+valores(d.bancos)+'</small>').join('<br>')||'—')+'</td><td>'+corrigir(p)+'</td></tr>').join('');
+    const errados=a.problemas.filter(p=>['troca','valor','nao-lancado'].includes(p.tipo)).length;
+    return '<section class="mi-card mi-analise"><h3>Conferência empenho a empenho</h3><p>'+a.conferidos+' de '+a.totalFolha+' empenhos conferem com a minuta. '+
+      (errados?'<strong>'+errados+' empenho(s) com desconto de banco lançado errado</strong>; corrija conforme indicado.':'Confira os itens abaixo.')+'</p>'+
+      '<div class="mi-tabela"><table><thead><tr><th>Situação</th><th>Empenho da folha</th><th>Guia na minuta</th><th>O que corrigir</th></tr></thead><tbody>'+linhas+'</tbody></table></div>'+
+      (previstoFolha.servidores?'':'<p class="mi-aviso">Para apontar o servidor e o empréstimo, envie a folha individual (Folha de pagamento nominal) na etapa de arquivos da <a href="#/folha-empenhos">Folha de pagamentos</a>.</p>')+
+      '<small>Cada guia (o mesmo número em todos os bancos) é comparada com o empenho da folha pelo valor de cada banco. A fonte da minuta não é conferida: o contador pode ajustá-la. Nenhum lançamento é alterado automaticamente; confira no sistema contábil antes de estornar.</small></section>';
   }
+
   function renderPrevisto() {
     const caixa=$('#mi-previsto');
     if(!previstoFolha){caixa.innerHTML='<div class="mi-op-topo"><div><h2>Previsto pela folha</h2><p>Nenhuma folha lançada nesta competência. Envie o Resumo de Verbas em <a href="#/folha-empenhos">Folha de pagamentos</a>: os descontos de consignados e pensões por fonte aparecem aqui na hora, sem precisar confirmar a folha.</p></div></div>';return;}
-    const linhas=compararPrevistoComMinutas(previstoFolha,agruparOPsPorBancoFonte(arquivos).itens).filter(l=>l.destino!==PENSAO);
+    // Só a folha, por banco e fonte (para as OPs). A fonte da minuta pode ter sido ajustada pelo contador e não é comparada aqui.
+    const linhas=compararPrevistoComMinutas(previstoFolha,[]).filter(l=>l.destino!==PENSAO);
     const pensao=previstoFolha.totais?.[PENSAO]||0;
     const temMinuta=arquivos.length>0, grupos=gruposDaFolha();
     caixa.innerHTML='<div class="mi-op-topo"><div><h2>Previsto pela folha · '+esc(rotuloCompetencia(competencia))+'</h2><p>'+(previstoFolha.situacao==='lancada'?'Descontos do RH na folha lançada (ainda não confirmada; não depende do pagamento pelo financeiro), atualizados em '+esc(new Date(previstoFolha.atualizadoEm||Date.now()).toLocaleString('pt-BR')):'Descontos do RH na folha confirmada em '+esc(new Date(previstoFolha.confirmadaEm).toLocaleString('pt-BR')))+
       ' (empenhos '+esc(previstoFolha.primeiro)+' a '+esc(previstoFolha.ultimo)+'). Uma linha por banco e fonte do empenho. Os totais por banco já estão como valor esperado.</p></div><strong class="mi-op-resumo">'+moeda(previstoFolha.total)+'</strong></div>'+
-      '<div class="mi-tabela"><table class="mi-op-tabela"><thead><tr><th>Banco / desconto</th><th>Fonte de recurso</th><th>Empenhos</th><th style="text-align:right">Folha (RH)</th><th style="text-align:right">Minuta</th><th style="text-align:right">Diferença</th><th style="text-align:right">Ações</th></tr></thead><tbody>'+
+      '<div class="mi-tabela"><table class="mi-op-tabela"><thead><tr><th>Banco / desconto</th><th>Fonte de recurso</th><th>Empenhos</th><th style="text-align:right">Folha (RH)</th><th style="text-align:right">Ações</th></tr></thead><tbody>'+
       linhas.map(l=>{const i=grupos.findIndex(g=>g.destino===l.destino&&g.fonteCompleta===l.fonteCompleta);
         return '<tr><td><strong>'+esc(l.destino)+'</strong></td><td>'+esc(l.fonteCompleta)+'</td><td>'+l.empenhos+'</td><td class="mi-op-montante">'+moeda(l.folha)+'</td>'+
-        '<td class="mi-valor">'+(temMinuta?moeda(l.minuta):'Aguardando')+'</td><td class="mi-valor '+(temMinuta&&l.diferenca!==0?'mi-diferenca':temMinuta?'mi-ok':'')+'">'+(temMinuta?(l.diferenca===0?'Sem diferença':moeda(l.diferenca)):'—')+'</td>'+
         '<td class="mi-op-botoes">'+(i>=0?'<button type="button" class="btn btn-sec" data-prev-copiar="'+i+'">Copiar dados</button><button type="button" class="btn" data-prev-imprimir="'+i+'" '+(!$('#mi-revisado').checked||ocupado?'disabled':'')+'>Imprimir OP</button>':'')+'</td></tr>';}).join('')+
       '</tbody></table></div>'+
       (pensao?'<p class="dica"><strong>Pensão alimentícia: '+moeda(pensao)+'</strong> descontados na folha. Não tem minuta de arrecadação: é uma OP única com uma liquidação por beneficiária, montada e conferida em <a href="#/folha-empenhos">Folha de pagamentos</a> (a soma das liquidações tem de bater com esse total).</p>':'')+
       ((previstoFolha.pendentes||[]).length?'<p class="mi-op-aviso">'+previstoFolha.pendentes.length+' desconto(s) da folha sem fonte de recurso no empenho; não entram nas OPs.</p>':'')+
-      (temMinuta?'':'<p class="dica">A minuta de arrecadação sai depois do lançamento da folha. Quando chegar, importe-a abaixo: a coluna Minuta e a diferença aparecem aqui.</p>')+
+      (temMinuta?'':'<p class="dica">A minuta de arrecadação sai depois do lançamento da folha. Quando chegar, importe-a abaixo: a conferência empenho a empenho aparece na seção de diferenças entre bancos.</p>')+
       (temMinuta?'<p class="dica">O resultado da conferência guia a guia com a folha (guia, servidor e empréstimo) está em <button type="button" class="btn btn-sec" data-ir-conferencia>Conferência mensal e diferenças entre bancos</button></p>':'')+
       '<p class="dica">Para imprimir, marque a confirmação de revisão no painel de OP abaixo.</p>';
     caixa.querySelector('[data-ir-conferencia]')?.addEventListener('click',()=>{const d=$('#mi-conferencia-expandida');d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'});});

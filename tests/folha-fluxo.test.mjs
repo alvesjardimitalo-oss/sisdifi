@@ -129,7 +129,7 @@ t('folha lançada envia o previsto sem confirmação e só regrava quando os des
   assert.equal(previstoMudou(lancada, null), true);
 });
 
-t('conferência empenho a empenho aponta qual lançamento está no banco errado', () => {
+t('conferência empenho a empenho: aponta o empenho com desconto de banco errado e ignora a fonte', () => {
   const B = (c = 0, s = 0, b = 0) => ({ Caixa: c, Sicoob: s, Bradesco: b, Pensao: 0 });
   const previsto = previstoParaConsignacoes({ empenhos: [
     emp(1, { bancos: B(10000, 0) }),
@@ -144,29 +144,32 @@ t('conferência empenho a empenho aponta qual lançamento está no banco errado'
     r('2026/1-1', CX, '1.540.000.0000', 10000),
     r('2026/2-1', CX, '1.540.000.0000', 67317),        // Sicoob do empenho 5002 lançado como Caixa
     r('2026/3-1', CX, '1.540.000.0000', 5000),
-    r('2026/4-1', 'Sicoob', '1.540.000.0000', 2000),
-    r('2026/5-1', 'Bradesco', '1.540.000.0000', 3000)  // fonte errada (folha: 1.500)
+    r('2026/3-1', 'Sicoob', '1.540.000.0000', 2000),   // mesma guia em dois bancos = um empenho
+    r('2026/5-1', 'Bradesco', '1.621.000.0000', 3000)  // fonte ajustada pelo contador: não é erro
   ]);
-  const banco = a.problemas.find(p => p.tipo === 'troca' || p.tipo === 'banco');
-  assert.equal(banco.empenhos[0].empenho, 5002);
-  assert.equal(banco.empenhos[0].destino, 'Sicoob');
-  assert.match(banco.texto, /Sicoob de R\$\s0,00 para R\$\s673,17/);
-  assert.equal(banco.documentos[0].numero, '2026/2-1');
-  assert.equal(a.problemas.find(p => p.tipo === 'fonte').empenhos[0].empenho, 5004);
+  const troca = a.problemas.find(p => p.tipo === 'troca');
+  assert.equal(troca.empenhos[0].empenho, 5002);
+  assert.deepEqual(troca.correcao.map(c => c.destino + ':' + c.correto), [CX + ':0', 'Sicoob:67317']);
+  assert.ok(!a.problemas.some(p => p.tipo === 'fonte'));
   assert.equal(a.problemas.find(p => p.tipo === 'nao-lancado').empenhos[0].empenho, 5005);
   assert.equal(a.conferidos, 3);
+  assert.equal(a.totalFolha, 5);
 
-  // Guia que junta Caixa e Sicoob do mesmo empenho: aponta a parte do Sicoob.
+  // Guia que junta Caixa e Sicoob do mesmo empenho num banco só.
   const junta = auditarLancamentosPorEmpenho(previsto, [r('2026/9-1', CX, '1.540.000.0000', 7000)]);
   const p = junta.problemas.find(x => x.tipo === 'troca');
-  assert.equal(p.empenhos.length, 2);
+  assert.equal(p.empenhos[0].empenho, 5003);
   assert.deepEqual(p.correcao.map(c => c.destino + ':' + c.correto), [CX + ':5000', 'Sicoob:2000']);
 
-  // Valor diferente no mesmo banco e fonte; e minuta pelo número do empenho.
-  const v = auditarLancamentosPorEmpenho(previsto, [r('2026/7-1', CX, '1.540.000.0000', 650)]);
-  assert.ok(v.problemas.some(x => x.tipo === 'valor') || v.problemas.some(x => x.tipo === 'sem-empenho'));
+  // Valor errado num banco, com o outro banco certo: casa pelo banco igual.
+  const v = auditarLancamentosPorEmpenho(previsto, [r('2026/3-1', CX, '1.500.000.0000', 5000), r('2026/3-1', 'Sicoob', '1.500.000.0000', 1500)]);
+  const pv = v.problemas.find(x => x.tipo === 'valor');
+  assert.equal(pv.empenhos[0].empenho, 5003);
+  assert.deepEqual(pv.correcao, [{ destino: 'Sicoob', lancado: 1500, correto: 2000 }]);
+
+  // Minuta em layout de empenho: o número desempata.
   const porNumero = auditarLancamentosPorEmpenho(previsto, [{ tipo: 'Empenho', numero: '2026/5001-0', destino: 'Sicoob', fonteCompleta: '1540', centavos: 10000 }]);
-  assert.ok(['troca', 'banco'].includes(porNumero.problemas[0].tipo));
+  assert.equal(porNumero.problemas[0].tipo, 'troca');
   assert.equal(porNumero.problemas[0].empenhos[0].empenho, 5001);
 });
 
