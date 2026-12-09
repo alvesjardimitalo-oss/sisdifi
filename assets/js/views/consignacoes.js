@@ -2,7 +2,7 @@ import { esc } from '../ui.js';
 import { pode, estado } from '../estado.js';
 import { DESTINOS, extrairMinuta, agruparMinuta } from '../minuta-pdf.js';
 import { lerDoc } from '../db.js';
-import { compararPrevistoComMinutas } from '../folha-fluxo.js?v=3.23.0.8c157749';
+import { compararPrevistoComMinutas, auditarLancamentosPorEmpenho } from '../folha-fluxo.js?v=3.23.0.6c807555';
 import { MESES, rotuloCompetencia, valorEsperado, vincularFolha, conferenciaMensal, carregarMes, salvarMes, agruparOPsPorBancoFonte, reconhecerCodigoCaixaExistente, classificarArquivo, avisosPendentes } from '../consignacoes-mensal.js?v=3.13.0.357fc820';
 const moeda = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export function telaConsignacoes(el) {
@@ -291,6 +291,22 @@ export function telaConsignacoes(el) {
   // Grupos do previsto no formato da memória de OP (registros = empenhos da folha).
   const gruposDaFolha=()=>(previstoFolha?.itens||[]).map(g=>({destino:g.destino,fonte:g.fonte,fonteCompleta:g.fonteCompleta,fonteNome:'',origem:'folha',
     total:g.total,guias:g.empenhos.length,registros:g.empenhos.map(e=>({tipo:'Empenho',numero:e.empenho,data:'—',arquivo:'Lotação '+e.lotacao,centavos:e.valor}))}));
+  // Empenho a empenho: qual lançamento da minuta não bate com o desconto da folha.
+  const ROTULO_PROBLEMA={banco:'Banco errado',fonte:'Fonte errada',valor:'Valor diferente','nao-lancado':'Não lançado na minuta','sem-empenho':'Sem desconto na folha'};
+  function renderAuditoria() {
+    const registros=arquivos.flatMap(a=>a.resultado.registros.map(r=>({...r,arquivo:a.nome})));
+    const a=auditarLancamentosPorEmpenho(previstoFolha,registros);
+    if(!a.problemas.length)return '<section class="mi-card mi-ok-empenhos"><h3>Conferência empenho a empenho</h3><p class="mi-ok"><strong>Todos os '+a.totalFolha+' descontos da folha foram encontrados na minuta no banco, fonte e valor certos.</strong></p></section>';
+    const doc=d=>esc(d.tipo)+' '+esc(d.numero)+' · '+esc(d.destino)+' · fonte '+esc(d.fonteCompleta)+' · '+moeda(d.valor)+(d.arquivo?' · '+esc(d.arquivo)+(d.pagina?' p. '+esc(d.pagina):''):'');
+    const linhas=a.problemas.map(p=>'<tr><td><strong>'+esc(ROTULO_PROBLEMA[p.tipo]||p.tipo)+'</strong></td><td>'+
+      (p.empenhos.map(e=>'<strong>'+esc(e.empenho)+'</strong> · '+esc(e.destino)+' · '+moeda(e.valor)+'<small>Lotação '+esc(e.lotacao)+(e.secretaria?' · '+esc(e.secretaria):'')+'</small>').join('')||'—')+'</td><td>'+
+      (p.documentos.map(doc).join('<br>')||'—')+'</td><td>'+esc(p.texto)+'</td></tr>').join('');
+    const graves=a.problemas.filter(p=>['banco','fonte','valor'].includes(p.tipo)).length;
+    return '<section class="mi-card mi-analise"><h3>Conferência empenho a empenho</h3><p>'+a.conferidos+' de '+a.totalFolha+' descontos da folha conferem com a minuta. '+
+      (graves?'<strong>'+graves+' lançamento(s) com banco, fonte ou valor diferente da folha</strong>; corrija o lançamento indicado.':'Confira os itens abaixo.')+'</p>'+
+      '<div class="mi-tabela"><table><thead><tr><th>Situação</th><th>Empenho da folha</th><th>Lançamento na minuta</th><th>O que corrigir</th></tr></thead><tbody>'+linhas+'</tbody></table></div>'+
+      '<small>Cruzamento pelo número do empenho (quando a minuta traz empenho) ou por banco, fonte e valor. Nenhum lançamento é alterado automaticamente; confira no sistema contábil antes de estornar.</small></section>';
+  }
   function renderPrevisto() {
     const caixa=$('#mi-previsto');
     if(!previstoFolha){caixa.innerHTML='<div class="mi-op-topo"><div><h2>Previsto pela folha</h2><p>Nenhuma folha lançada nesta competência. Envie o Resumo de Verbas em <a href="#/folha-empenhos">Folha de pagamentos</a>: os descontos de consignados e pensões por fonte aparecem aqui na hora, sem precisar confirmar a folha.</p></div></div>';return;}
@@ -306,6 +322,7 @@ export function telaConsignacoes(el) {
       '</tbody></table></div>'+
       ((previstoFolha.pendentes||[]).length?'<p class="mi-op-aviso">'+previstoFolha.pendentes.length+' desconto(s) da folha sem fonte de recurso no empenho; não entram nas OPs.</p>':'')+
       (temMinuta?'':'<p class="dica">A minuta de arrecadação sai depois do lançamento da folha. Quando chegar, importe-a abaixo: a coluna Minuta e a diferença aparecem aqui.</p>')+
+      (temMinuta?renderAuditoria():'')+
       '<p class="dica">Para imprimir, marque a confirmação de revisão no painel de OP abaixo.</p>';
     caixa.querySelectorAll('[data-prev-imprimir]').forEach(b=>b.onclick=()=>{const g=grupos[Number(b.dataset.prevImprimir)];if(g&&!ocupado)imprimirMemoriaOP([g],true);});
     caixa.querySelectorAll('[data-prev-copiar]').forEach(b=>b.onclick=async()=>{
