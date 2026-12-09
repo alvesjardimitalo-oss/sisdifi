@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {
   saldosDasContas, consignadosPorFonte, etapasDaFolha, normalizarFonte, contaParaFonte,
-  previstoParaConsignacoes, previstoMudou, auditarLancamentosPorEmpenho, compararPrevistoComMinutas, assinaturaDaFolha, avisosDaConta, novaContaId
+  previstoParaConsignacoes, previstoMudou, auditarLancamentosPorEmpenho, consignadosPorServidor, explicarTroca, compararPrevistoComMinutas, assinaturaDaFolha, avisosDaConta, novaContaId
 } from '../assets/js/folha-fluxo.js';
 import { analisarResumoVerbas, descontarFolhasProprias, prepararEmpenhos } from '../assets/js/folha-empenhos.js';
 
@@ -147,9 +147,10 @@ t('conferência empenho a empenho aponta qual lançamento está no banco errado'
     r('2026/4-1', 'Sicoob', '1.540.000.0000', 2000),
     r('2026/5-1', 'Bradesco', '1.540.000.0000', 3000)  // fonte errada (folha: 1.500)
   ]);
-  const banco = a.problemas.find(p => p.tipo === 'banco');
+  const banco = a.problemas.find(p => p.tipo === 'troca' || p.tipo === 'banco');
   assert.equal(banco.empenhos[0].empenho, 5002);
   assert.equal(banco.empenhos[0].destino, 'Sicoob');
+  assert.match(banco.texto, /Sicoob de R\$\s0,00 para R\$\s673,17/);
   assert.equal(banco.documentos[0].numero, '2026/2-1');
   assert.equal(a.problemas.find(p => p.tipo === 'fonte').empenhos[0].empenho, 5004);
   assert.equal(a.problemas.find(p => p.tipo === 'nao-lancado').empenhos[0].empenho, 5005);
@@ -157,15 +158,15 @@ t('conferência empenho a empenho aponta qual lançamento está no banco errado'
 
   // Guia que junta Caixa e Sicoob do mesmo empenho: aponta a parte do Sicoob.
   const junta = auditarLancamentosPorEmpenho(previsto, [r('2026/9-1', CX, '1.540.000.0000', 7000)]);
-  const p = junta.problemas.find(x => x.tipo === 'banco');
-  assert.deepEqual(p.empenhos.map(e => e.destino).sort(), [CX, 'Sicoob']);
-  assert.equal(p.valor, 2000);
+  const p = junta.problemas.find(x => x.tipo === 'troca');
+  assert.equal(p.empenhos.length, 2);
+  assert.deepEqual(p.correcao.map(c => c.destino + ':' + c.correto), [CX + ':5000', 'Sicoob:2000']);
 
   // Valor diferente no mesmo banco e fonte; e minuta pelo número do empenho.
   const v = auditarLancamentosPorEmpenho(previsto, [r('2026/7-1', CX, '1.540.000.0000', 650)]);
   assert.ok(v.problemas.some(x => x.tipo === 'valor') || v.problemas.some(x => x.tipo === 'sem-empenho'));
   const porNumero = auditarLancamentosPorEmpenho(previsto, [{ tipo: 'Empenho', numero: '2026/5001-0', destino: 'Sicoob', fonteCompleta: '1540', centavos: 10000 }]);
-  assert.equal(porNumero.problemas[0].tipo, 'banco');
+  assert.ok(['troca', 'banco'].includes(porNumero.problemas[0].tipo));
   assert.equal(porNumero.problemas[0].empenhos[0].empenho, 5001);
 });
 
@@ -175,6 +176,41 @@ t('pensão fica fora da conferência empenho a empenho (não tem minuta)', () =>
   const a = auditarLancamentosPorEmpenho(previsto, [{ tipo: 'Guia', numero: '2026/1-1', destino: 'Caixa Econômica Federal', fonteCompleta: '1.540.000.0000', centavos: 1000 }]);
   assert.equal(a.problemas.length, 0);
   assert.equal(a.totalFolha, 1);
+});
+
+t('guia com bancos trocados aponta o servidor e o empréstimo (caso real de outubro/2026)', () => {
+  const CX = 'Caixa Econômica Federal', F = '1.604.000.0000', LOT = '002.005.247.00004';
+  const rub = (codigo, descricao, valor) => ({ codigo, descricao, valor });
+  const empenhos = [
+    emp(1, { lotacao: LOT, fonte: F, bancos: { Caixa: 140655, Sicoob: 110155, Bradesco: 0, Pensao: 0 },
+      rubricasDesconto: [rub('221', 'EMPRÉSTIMO CAIXA', 0), rub('222', 'EMPRÉSTIMO CAIXA 2', 0), rub('223', 'EMPRÉSTIMO CAIXA 3', 0),
+        rub('292', 'EMPRESTIMO CAIXA 4', 0), rub('226', 'EMPRÉSTIMO SICOOB', 0), rub('228', 'EMPRÉSTIMO SICOOB 2', 0)] }),
+    emp(2, { lotacao: '002.016.003', bancos: { Caixa: 52067, Sicoob: 0, Bradesco: 0, Pensao: 0 } })
+  ];
+  const cat = r => /CAIXA/.test(r.descricao) ? 'Caixa' : /SICOOB/.test(r.descricao) ? 'Sicoob' : 'Outros';
+  const servidores = [
+    { matricula: '000499', nome: 'FERNANDO', lotacao: LOT, rubricas: [rub('221', 'EMPRÉSTIMO CAIXA', 46170), rub('222', 'EMPRÉSTIMO CAIXA 2', 38799)] },
+    { matricula: '000104', nome: 'JOSE ROBERTO', lotacao: LOT, rubricas: [rub('221', 'EMPRÉSTIMO CAIXA', 15188), rub('222', 'EMPRÉSTIMO CAIXA 2', 15263),
+      rub('223', 'EMPRÉSTIMO CAIXA 3', 12638), rub('292', 'EMPRESTIMO CAIXA 4', 12597)] },
+    { matricula: '000126', nome: 'SANDRA', lotacao: LOT, rubricas: [rub('226', 'EMPRÉSTIMO SICOOB', 79914), rub('228', 'EMPRÉSTIMO SICOOB 2', 30241)] }
+  ];
+  const previsto = previstoParaConsignacoes({ empenhos, primeiro: 5001, ultimo: 5002 },
+    { competencia: '2026-10', situacao: 'lancada', servidores: consignadosPorServidor(servidores, empenhos, cat) });
+  const g = (numero, destino, fonteCompleta, centavos) => ({ tipo: 'Guia', numero, destino, fonteCompleta, centavos });
+  const a = auditarLancamentosPorEmpenho(previsto, [
+    g('2026/4968-1', CX, F, 207972), g('2026/4968-1', 'Sicoob', F, 42838), g('2026/4943-1', CX, '1.540.000.0000', 52067)
+  ]);
+  assert.equal(a.problemas.length, 1);
+  const p = a.problemas[0];
+  assert.equal(p.tipo, 'troca');
+  assert.equal(p.causas.length, 1);
+  const movs = p.causas[0].map(m => m.nome + ':' + m.codigo + ':' + m.valor + ':' + m.para).sort();
+  assert.deepEqual(movs, ['JOSE ROBERTO:292:12597:Sicoob', 'SANDRA:226:79914:' + CX]);
+  assert.deepEqual(p.correcao.map(c => c.correto), [140655, 110155]);
+  assert.match(p.texto, /Guia 2026\/4968-1/);
+  // Um empréstimo só, num sentido: acha direto.
+  const um = explicarTroca(servidores[2].rubricas.map(r => ({ ...r, destino: 'Sicoob', nome: 'SANDRA' })), { [CX]: 30241, Sicoob: -30241 });
+  assert.equal(um[0].length, 1); assert.equal(um[0][0].valor, 30241);
 });
 
 // --- o consignado da rescisão não pode contar duas vezes ---
