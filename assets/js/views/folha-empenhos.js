@@ -24,7 +24,7 @@ import {abrirAssistente} from './folha-assistente.js?v=0.c52abb25.e485a7bc.34c32
 import {linhasDeLancamento,COLUNAS_DESCONTO,linhasDaPlanilha,textoParaColar} from '../folha-lancamento.js?v=0.06922c72.06922c72.06922c72';
 import {idDaPlanilha,situacaoDaPlanilha,prepararAba,escreverNaPlanilha,PRIMEIRA_LINHA} from '../folha-planilha-google.js?v=0.61d2fad0.61d2fad0.61d2fad0';
 import {ouvir,ouvirDoc,salvar,substituir,excluir,campoApagado,tokenGooglePlanilhas} from '../db.js';
-import {carregarMes,salvarMes} from '../consignacoes-mensal.js?v=3.13.0.357fc820';
+import {carregarMes,salvarMes} from '../consignacoes-mensal.js?v=3.13.0.05afc264';
 import {saldosDasContas,consignadosPorFonte,etapasDaFolha,avisosDaConta,contaParaFonte,rotuloConta,novaContaId,
   normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes,previstoMudou} from '../folha-fluxo.js?v=3.23.0.6c807555';
 

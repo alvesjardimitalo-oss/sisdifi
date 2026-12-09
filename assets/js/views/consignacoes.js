@@ -3,12 +3,14 @@ import { pode, estado } from '../estado.js';
 import { DESTINOS, extrairMinuta, agruparMinuta } from '../minuta-pdf.js';
 import { lerDoc } from '../db.js';
 import { compararPrevistoComMinutas, auditarLancamentosPorEmpenho } from '../folha-fluxo.js?v=3.23.0.6c807555';
-import { MESES, rotuloCompetencia, valorEsperado, vincularFolha, conferenciaMensal, carregarMes, salvarMes, agruparOPsPorBancoFonte, reconhecerCodigoCaixaExistente, classificarArquivo, avisosPendentes } from '../consignacoes-mensal.js?v=3.13.0.357fc820';
+import { MESES, rotuloCompetencia, valorEsperado, vincularFolha, conferenciaMensal, carregarMes, salvarMes, agruparOPsPorBancoFonte, reconhecerCodigoCaixaExistente, classificarArquivo, avisosPendentes, competenciaPelaMinuta, mesAnterior } from '../consignacoes-mensal.js?v=3.13.0.05afc264';
 const moeda = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export function telaConsignacoes(el) {
   if (!pode.contabil()) return { titulo: 'Acesso restrito' };
   const uid=estado.sessao.uid, hoje=new Date();
-  let competencia=`${estado.exercicio || hoje.getFullYear()}-${String(hoje.getMonth()+1).padStart(2,'0')}`;
+  // A folha é paga no dia 30 e os consignados são repassados no mês seguinte:
+  // no mês corrente, a conferência que está aberta é a da folha do mês anterior.
+  let competencia=mesAnterior(`${hoje.getFullYear()}-${String(hoje.getMonth()+1).padStart(2,'0')}`);
   // Vindo da folha confirmada, abre direto a competência dela.
   try { const veio=sessionStorage.getItem('sisdifi-consignacoes-competencia'); if(/^\d{4}-(0[1-9]|1[0-2])$/.test(veio||'')) competencia=veio; sessionStorage.removeItem('sisdifi-consignacoes-competencia'); } catch(e) {}
   let previstoFolha=null;
@@ -50,7 +52,7 @@ export function telaConsignacoes(el) {
   <p class="dica">Histórico salvo neste navegador e nesta conta do SISDIFI. Não é compartilhado com outros computadores; limpar os dados do navegador apaga este histórico. Guarde os PDFs originais e exporte a conferência.</p>
   <div id="mi-status" role="status" aria-live="polite"></div>
   <details class="mi-card" id="mi-conferencia-expandida"><summary><strong>Conferência mensal e diferenças entre bancos</strong> · Clique para abrir os valores esperados e os alertas</summary><div id="mi-bancos" class="mi-bancos"></div><div id="mi-conferencia"></div></details>
-  <div class="mi-card"><label class="campo"><span>Adicionar minutas à competência da folha selecionada (PDF, até 15 MB por arquivo)</span><input id="mi-pdf" type="file" accept="application/pdf,.pdf" multiple disabled></label><p class="dica">O banco é identificado pelo conteúdo do PDF, inclusive código de receita 21 para Caixa nas minutas de Frei Inocêncio. A competência é a da folha, mesmo quando o pagamento ou a arrecadação ocorre no mês seguinte. As datas do PDF são preservadas e não definem a competência. PDFs sem texto precisam de OCR. O número mantém o tipo indicado na minuta: guia ou empenho.</p></div>
+  <div class="mi-card"><label class="campo"><span>Adicionar minutas à competência da folha selecionada (PDF, até 15 MB por arquivo)</span><input id="mi-pdf" type="file" accept="application/pdf,.pdf" multiple disabled></label><p class="dica">O banco é identificado pelo conteúdo do PDF, inclusive código de receita 21 para Caixa nas minutas de Frei Inocêncio. A folha é paga no dia 30 e os consignados são repassados aos bancos no mês seguinte: a minuta com data de novembro é da folha de outubro. Se a data da minuta indicar outra folha, o SISDIFI pergunta antes de gravar e oferece o mês certo. PDFs sem texto precisam de OCR. O número mantém o tipo indicado na minuta: guia ou empenho.</p></div>
   <div id="mi-arquivos"></div>
   <div id="mi-previsto" class="mi-card mi-op-painel"></div>
   <div id="mi-op-painel" class="mi-card mi-op-painel">
@@ -335,7 +337,8 @@ export function telaConsignacoes(el) {
   function render() {
     const c=conferenciaMensal(arquivos,esperadosEfetivos()), rs=filtrados();
     renderPrevisto();
-    $('#mi-competencia').textContent=rotuloCompetencia(competencia);
+    const [anoC,mesC]=competencia.split('-').map(Number),repasse=mesC===12?(anoC+1)+'-01':anoC+'-'+String(mesC+1).padStart(2,'0');
+    $('#mi-competencia').textContent='Folha de '+rotuloCompetencia(competencia)+' · consignados repassados em '+rotuloCompetencia(repasse);
     renderOPs(c);
     $('#mi-bancos').innerHTML=c.blocos.map((b,i)=>`<div class="mi-card"><h3>${esc(b.destino)}</h3><small>${b.arquivos?`${b.arquivos} arquivo(s) · ${b.registros.length} lançamentos`:'Arquivo pendente'}</small><p class="mi-total">${moeda(b.total)}</p>${daFolha(b.destino)?`<p><small>Esperado pela folha ${situacaoFolha()} (RH)</small><strong>${moeda(b.esperado)}</strong></p>`:`<label class="campo"><span>Valor esperado · ${esc(b.destino)}</span><input data-esperado="${i}" inputmode="decimal" placeholder="Ex.: 10.000,00" value="${b.esperado===null?'':(b.esperado/100).toFixed(2).replace('.',',')}"></label><button class="btn btn-sec" data-salvar="${i}">Salvar valor</button>`}<p class="${b.diferenca===0?'mi-ok':'mi-diferenca'}">${b.diferenca===null?'Informe o valor para comparar':b.diferenca===0?'Sem diferença de valor':b.diferenca>0?'Sobra '+moeda(b.diferenca):'Falta '+moeda(-b.diferenca)}</p><button class="btn btn-sec" data-ver="${i}">Ver lançamentos</button></div>`).join('');
     const documento = r => `${esc(r.tipo)} ${esc(r.numero)} · fonte(s) ${(r.fontes||[r.fonteCompleta]).map(esc).join(', ')} · ${moeda(r.centavos)} · ${esc(r.arquivo||'')} · p. ${(r.paginas||[r.pagina]).join(', ')}`;
@@ -346,7 +349,7 @@ export function telaConsignacoes(el) {
     }).join('');
     $('#mi-conferencia').innerHTML=`<div class="mi-card"><strong>${c.conferido?'Quatro categorias conferem com os valores esperados':'Conferência pendente'}</strong><p>Total das quatro categorias: ${moeda(c.total)}${c.esperado===null?' · Informe os quatro valores esperados para comparar.':` · Esperado: ${moeda(c.esperado)} · Diferença: ${moeda(c.diferenca)}`}</p>${c.diferenca===0&&c.blocos.some(b=>b.diferenca!==0)?'<p class="mi-aviso">O total geral bate, mas há diferenças entre bancos. Confira os empenhos apontados abaixo.</p>':''}${c.naoClassificados.length?`<p class="mi-aviso">${c.naoClassificados.length} lançamento(s) não classificado(s). Se a minuta é de um banco só, selecione o banco no arquivo para corrigir a classificação.</p>`:''}</div>${hipoteses}`;
     $('#mi-abas').querySelectorAll('[data-aba]').forEach(b => b.setAttribute('aria-selected',String(b.dataset.aba===$('#mi-destino').value)));
-    $('#mi-arquivos').innerHTML=arquivos.map((a,i)=>{ const pendentes=avisosPendentes(a); return `<details class="mi-card"><summary><strong>${esc(a.nome)}</strong> · ${a.resultado.registros.length} linhas · ${moeda(a.resultado.totalLido)}${pendentes.length?' · Revisar avisos':''}</summary><p>Total do PDF: ${a.resultado.totalInformado===null?'Não identificado':moeda(a.resultado.totalInformado)}</p>${pendentes.length?`<ul class="mi-aviso">${pendentes.map(v=>`<li>${esc(v)}</li>`).join('')}</ul>`:''}<label class="campo"><span>Banco do arquivo (opcional, para PDF sem identificação)</span><select data-classificar="${i}"><option value="">Identificação automática</option>${DESTINOS.map(d=>`<option value="${esc(d)}" ${a.destinoForcado===d?'selected':''}>${esc(d)}</option>`).join('')}</select></label><small>Escolha manualmente apenas se todos os lançamentos deste PDF pertencerem ao mesmo banco/desconto. A descrição extraída será preservada para auditoria.</small><div class="mi-acoes"><button class="btn btn-sec" data-pdf="${i}">Baixar PDF original</button><button class="btn btn-sec" data-remover="${i}">Retirar deste mês</button></div></details>`;}).join('');
+    $('#mi-arquivos').innerHTML=arquivos.map((a,i)=>{ const pendentes=avisosPendentes(a), sug=competenciaPelaMinuta(a.resultado.registros), foraDoMes=sug&&sug.folha!==competencia; return `${foraDoMes?`<div class="mi-card mi-aviso"><strong>Minuta no mês errado?</strong> ${esc(textoRegra(sug,a.nome))} <button class="btn" data-mover="${i}">Mover para a folha de ${esc(rotuloCompetencia(sug.folha))}</button></div>`:''}<details class="mi-card"${foraDoMes?' open':''}><summary><strong>${esc(a.nome)}</strong> · ${a.resultado.registros.length} linhas · ${moeda(a.resultado.totalLido)}${foraDoMes?' · Data de '+esc(rotuloCompetencia(sug.repasse)):''}${pendentes.length?' · Revisar avisos':''}</summary><p>Total do PDF: ${a.resultado.totalInformado===null?'Não identificado':moeda(a.resultado.totalInformado)}</p>${pendentes.length?`<ul class="mi-aviso">${pendentes.map(v=>`<li>${esc(v)}</li>`).join('')}</ul>`:''}<label class="campo"><span>Banco do arquivo (opcional, para PDF sem identificação)</span><select data-classificar="${i}"><option value="">Identificação automática</option>${DESTINOS.map(d=>`<option value="${esc(d)}" ${a.destinoForcado===d?'selected':''}>${esc(d)}</option>`).join('')}</select></label><small>Escolha manualmente apenas se todos os lançamentos deste PDF pertencerem ao mesmo banco/desconto. A descrição extraída será preservada para auditoria.</small><div class="mi-acoes"><button class="btn btn-sec" data-pdf="${i}">Baixar PDF original</button><button class="btn btn-sec" data-remover="${i}">Retirar deste mês</button></div></details>`;}).join('');
     $('#mi-resultado').innerHTML=rs.length?`<div class="mi-card"><small>Detalhamento filtrado · ${rs.length} lançamentos</small><div class="mi-total">${moeda(rs.reduce((s,r)=>s+r.centavos,0))}</div></div>${tabela(agruparMinuta(rs))}`:'<div class="mi-card">Nenhum lançamento nesta seleção.</div>';
     el.querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>{alternarModoOP(false);$('#mi-destino').value=DESTINOS[Number(b.dataset.ver)];$('#mi-busca').value='';$('#mi-fonte').value='';render();$('#mi-resultado').scrollIntoView({behavior:'smooth'});});
     el.querySelectorAll('[data-salvar]').forEach(botao=>botao.onclick=async()=>{
@@ -360,6 +363,14 @@ export function telaConsignacoes(el) {
       if(ocupado)return;
       if(!window.confirm('Retirar este arquivo da conferência de '+rotuloCompetencia(competencia)+'? Os valores serão recalculados.'))return;
       try{await gravar(arquivos.filter((_,i)=>i!==Number(b.dataset.remover)),esperados);}catch(e){status(e.message);}
+    });
+    el.querySelectorAll('[data-mover]').forEach(b=>b.onclick=async()=>{
+      if(ocupado)return;
+      const i=Number(b.dataset.mover),a=arquivos[i],sug=competenciaPelaMinuta(a.resultado.registros);
+      if(!sug||!window.confirm('Mover "'+a.nome+'" para a folha de '+rotuloCompetencia(sug.folha)+'? Ela sai de '+rotuloCompetencia(competencia)+' e os valores dos dois meses são recalculados.'))return;
+      travar(true);
+      try{await gravarEmOutroMes(sug.folha,[a]);ocupado=false;await gravar(arquivos.filter((_,j)=>j!==i),esperados);status('"'+a.nome+'" movida para a folha de '+rotuloCompetencia(sug.folha)+'.');}
+      catch(e){ocupado=false;status(e.message);render();}
     });
     el.querySelectorAll('[data-pdf]').forEach(b=>b.onclick=()=>baixar(arquivos[Number(b.dataset.pdf)].pdf,arquivos[Number(b.dataset.pdf)].nome));
     el.querySelectorAll('[data-classificar]').forEach(select=>select.onchange=async()=>{
@@ -377,6 +388,15 @@ export function telaConsignacoes(el) {
     $('#mi-fonte').value=[...$('#mi-fonte').options].some(o=>o.value===anterior)?anterior:'';
     render();
   }
+  // Grava minutas em outra competência (a da folha a que pertencem) sem abrir aquele mês na tela.
+  async function gravarEmOutroMes(destino,entradas){
+    const d=await carregarMes(uid,destino);
+    const hashes=new Set((d.arquivos||[]).map(a=>a.hash));
+    const novas=entradas.filter(a=>!hashes.has(a.hash)).map(a=>({...a,resultado:vincularFolha(a.resultado,destino)}));
+    if(novas.length)await salvarMes(uid,destino,{...d,arquivos:[...(d.arquivos||[]),...novas],esperados:d.esperados||{},revisao:d.revisao||0});
+    return novas.length;
+  }
+  const textoRegra=(sug,nome)=>(nome?'"'+nome+'" ':'A minuta ')+'tem data de '+rotuloCompetencia(sug.repasse)+'. Como a folha é paga no dia 30 e os consignados são repassados no mês seguinte, ela é da folha de '+rotuloCompetencia(sug.folha)+', e não de '+rotuloCompetencia(competencia)+'.';
   async function gravar(novos,novosEsperados) {
     if(!ativo||erroCarga)throw Error('Reabra a tela para carregar o histórico.');
     travar(true);
@@ -406,7 +426,7 @@ export function telaConsignacoes(el) {
   $('#mi-mes').onchange=$('#mi-ano').onchange=mudar;
   $('#mi-pdf').onchange=async e=>{
     if(ocupado||erroCarga)return;
-    const files=[...e.target.files],novos=[...arquivos],erros=[];
+    const files=[...e.target.files],novos=[...arquivos],erros=[],movidas=[];
     travar(true);$('#mi-revisado').checked=false;
     try {
       for(const file of files){
@@ -420,11 +440,17 @@ export function telaConsignacoes(el) {
           if(!resultado.registros.length)throw Error('Nenhum lançamento reconhecido. Confira o layout e se o PDF possui texto.');
           const chaves=new Set(novos.flatMap(a=>a.resultado.registros).map(r=>[r.data,r.numero,r.fonteCompleta,r.destino,r.centavos].join('|')));
           if(resultado.registros.some(r=>chaves.has([r.data,r.numero,r.fonteCompleta,r.destino,r.centavos].join('|'))))resultado.avisos.push('Há lançamentos iguais em outro PDF deste mês. Confira a sobreposição antes de usar os totais.');
+          const sug=competenciaPelaMinuta(resultado.registros);
+          if(sug&&sug.folha!==competencia&&window.confirm(textoRegra(sug,file.name)+'\n\nOK = gravar na folha de '+rotuloCompetencia(sug.folha)+'\nCancelar = manter em '+rotuloCompetencia(competencia))){
+            const n=await gravarEmOutroMes(sug.folha,[{nome:file.name,hash,resultado,pdf:file}]);
+            movidas.push(file.name+(n?' → folha de '+rotuloCompetencia(sug.folha):' já estava na folha de '+rotuloCompetencia(sug.folha)));
+            continue;
+          }
           novos.push({nome:file.name,hash,resultado,pdf:file});
         }catch(err){erros.push(file.name+': '+(err.message||'Falha na leitura. Verifique o PDF e a conexão com o leitor.'));}
       }
       if(ativo&&novos.length!==arquivos.length)await gravar(novos,esperados);
-      if(erros.length)status(erros.join(' | '));
+      if(erros.length||movidas.length)status([...movidas.map(m=>'Gravada: '+m),...erros].join(' | '));
     }catch(err){status(err.message+' Os novos PDFs não foram adicionados.');}
     finally{if(ativo){ocupado=false;$('#mi-pdf').value='';atualizar();}}
   };

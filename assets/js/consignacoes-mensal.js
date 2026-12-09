@@ -224,3 +224,26 @@ export async function salvarMes(uid,competencia,dados) {
     tx.onabort=()=>{db.close();reject(Error(conflito?'Este mês mudou em outra aba. Reabra a tela antes de continuar.':'Não foi possível salvar neste navegador. Verifique o espaço disponível e tente novamente.'));};
   });
 }
+
+/* Em Frei Inocêncio a folha é paga no dia 30 do próprio mês e os consignados
+   são repassados aos bancos no mês SEGUINTE: a minuta datada de novembro é da
+   folha de outubro. Pela data que mais aparece nos lançamentos, devolve o mês
+   do repasse e a competência da folha a que a minuta pertence. */
+export function competenciaPelaMinuta(registros = []) {
+  const contagem = new Map();
+  for (const r of registros) {
+    const m = String(r?.data || '').match(/^\d{2}\/(\d{2})\/(\d{4})$/);
+    if (!m) continue;
+    const k = m[2] + '-' + m[1];
+    contagem.set(k, (contagem.get(k) || 0) + 1);
+  }
+  if (!contagem.size) return null;
+  const repasse = [...contagem.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+  if (!competenciaValida(repasse)) return null;
+  return { repasse, folha: mesAnterior(repasse), datas: [...contagem.keys()].sort() };
+}
+export function mesAnterior(competencia) {
+  let [a, m] = competencia.split('-').map(Number);
+  if (--m < 1) { m = 12; a--; }
+  return a + '-' + String(m).padStart(2, '0');
+}
