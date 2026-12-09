@@ -11,10 +11,10 @@
 import {estado,pode} from '../estado.js';
 import {consultarFichaOrcamento,alertaNaturezaFicha,fonteCompativel,classificacaoPessoal,sugerirFichaDaLotacao,fontesParaEscolher,FICHAS_PESSOAL_2026,fonteDaFicha,codigoCurto,nomeDaFonte} from '../folha-orcamento-2026.js';
 import {esc,toast} from '../ui.js';
-import {analisarResumoVerbas,analisarResumoConsolidado,descontarFolhasProprias,prepararEmpenhos,conferirConsignadosFolha,centavosFolha,dinheiroFolha,tipoDeFolhaCabecalho,competenciaNoResumo,pagamentosConsignados,atualizarFeriasNoResumo,emitirTextoCSV} from '../folha-empenhos.js?v=3.23.0.997c05d0';
+import {analisarResumoVerbas,analisarResumoConsolidado,descontarFolhasProprias,prepararEmpenhos,conferirConsignadosFolha,centavosFolha,dinheiroFolha,tipoDeFolhaCabecalho,competenciaNoResumo,pagamentosConsignados,atualizarFeriasNoResumo,emitirTextoCSV,categoriaRubricaDesconto} from '../folha-empenhos.js?v=3.23.0.997c05d0';
 import {extrairLinhasDaFolha} from '../folha-empenhos-pdf.js';
 import {sugerirMaternidadesDaFolha,consolidarMaternidade,lotacoesDoResumo} from '../folha-maternidade.js';
-import {varrerServidores,codigosDeDesconto} from '../folha-servidores.js';
+import {varrerServidores,codigosDeDesconto,servidoresComRepasse} from '../folha-servidores.js';
 import {coberturaPorConta,quadroDaFolha,previsaoDaFolha} from '../folha-cobertura.js?v=0.11136a99.11136a99.11136a99';
 import {pensoesParaOP,chaveCadastro,RUBRICAS_PENSAO} from '../folha-pensoes.js?v=3.26.0.6d3bdba8';
 import {passosDoEmpenho,conferirEmpenho,fichasOPpendentes,modeloDoEmpenho,textoDoModelo,MODELOS_HISTORICO} from '../folha-transcrever.js?v=0.151635e2.151635e2.151635e2';
@@ -26,7 +26,7 @@ import {idDaPlanilha,situacaoDaPlanilha,prepararAba,escreverNaPlanilha,PRIMEIRA_
 import {ouvir,ouvirDoc,salvar,substituir,excluir,campoApagado,tokenGooglePlanilhas} from '../db.js';
 import {carregarMes,salvarMes} from '../consignacoes-mensal.js?v=3.13.0.eb2067b6';
 import {saldosDasContas,consignadosPorFonte,etapasDaFolha,avisosDaConta,contaParaFonte,rotuloConta,novaContaId,
-  normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes,previstoMudou} from '../folha-fluxo.js?v=3.23.0.fe742561';
+  normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes,previstoMudou,consignadosPorServidor} from '../folha-fluxo.js?v=3.23.0.79a45e18';
 
 const CADASTRO_PENSAO='pensoes-beneficiarios';
 const tipos={principal:'Folha principal',extra:'Folha extra · incentivo federal (dia 10)',decimo:'Adiantamento de 50% do 13º',rescisao:'Rescisões'};
@@ -1109,12 +1109,13 @@ export function telaFolhaEmpenhos(el){
      lançada, sem esperar a confirmação: o comparativo com as minutas de
      arrecadação não pode depender de saldo bancário ou de como o financeiro
      pagou. A confirmação só muda a situação de "lançada" para "confirmada". */
+  const servidoresDoPrevisto=pacote=>consignadosPorServidor(fontesRH.nominal?.consignados||[],pacote.previsao.empenhos,categoriaRubricaDesconto);
   function sincronizarPrevisto(pacote){
     if(!uid||carregando||!pacote?.previsao?.empenhos?.length)return;
     const confirmada=confirmadaValida(pacote);
     const novo=previstoParaConsignacoes(pacote.previsao,{competencia,
       situacao:confirmada?'confirmada':'lancada',confirmadaEm:confirmada?confirmacao.em:null,
-      assinatura:assinaturaAtual(pacote)});
+      assinatura:assinaturaAtual(pacote),servidores:servidoresDoPrevisto(pacote)});
     if(!previstoMudou(novo,previstoFolha))return;
     previstoFolha={...novo,atualizadoEm:new Date().toISOString()};
     persistir();
@@ -1171,7 +1172,15 @@ export function telaFolhaEmpenhos(el){
        contas precisa para saber se uma conta que paga servidores pelo nome
        pode pagar a lotação inteira. Só nome e bruto, por lotação. */
     const quadro=quadroDaFolha(servidores,codigosDeDesconto(arquivosLista()));
-    fontesRH={...fontesRH,nominal:{nome,pensoes,quadro}};
+    /* Empréstimos de cada servidor (só matrícula, nome, lotação e as rubricas
+       de banco): é o que permite apontar, na minuta, qual empréstimo de qual
+       servidor foi lançado no banco errado. */
+    const bancos=new Set(['Caixa','Sicoob','Bradesco']);
+    const consignados=servidoresComRepasse(servidores,codigosDeDesconto(arquivosLista()),categoriaRubricaDesconto)
+      .map(s=>({matricula:s.matricula,nome:s.nome,lotacao:s.lotacao,
+        rubricas:s.rubricas.filter(r=>bancos.has(categoriaRubricaDesconto(r))||/EMPR/i.test(r.descricao||'')).map(r=>({codigo:r.codigo,descricao:r.descricao,valor:r.valor}))}))
+      .filter(s=>s.rubricas.length);
+    fontesRH={...fontesRH,nominal:{nome,pensoes,quadro,consignados}};
     origemIndividual=nome;
     alertas=alertas.filter(x=>!/^Matrícula .*lotação .*sem rubrica 163/.test(x));
     alertas.push(...candidatos.avisos);
@@ -1308,7 +1317,7 @@ export function telaFolhaEmpenhos(el){
     const botao=$('#fe-confirmar-folha');botao.disabled=true;
     try{
       const assinatura=assinaturaAtual(pacote),em=new Date().toISOString();
-      const previsto={...previstoParaConsignacoes(pacote.previsao,{competencia,confirmadaEm:em,assinatura}),atualizadoEm:em};
+      const previsto={...previstoParaConsignacoes(pacote.previsao,{competencia,confirmadaEm:em,assinatura,servidores:servidoresDoPrevisto(pacote)}),atualizadoEm:em};
       const mes=await carregarMes(uid,competencia);
       // Os totais do RH viram o "valor esperado" de cada banco na conferência das minutas.
       await salvarMes(uid,competencia,{...mes,previstoFolha:previsto,esperados:{...(mes.esperados||{}),...previsto.totais}});
