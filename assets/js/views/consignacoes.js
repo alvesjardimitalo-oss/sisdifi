@@ -2,7 +2,7 @@ import { esc } from '../ui.js';
 import { pode, estado } from '../estado.js';
 import { DESTINOS, extrairMinuta, agruparMinuta } from '../minuta-pdf.js';
 import { lerDoc } from '../db.js';
-import { compararPrevistoComMinutas } from '../folha-fluxo.js?v=3.23.0.b39bf8aa';
+import { compararPrevistoComMinutas } from '../folha-fluxo.js?v=3.23.0.8c157749';
 import { MESES, rotuloCompetencia, valorEsperado, vincularFolha, conferenciaMensal, carregarMes, salvarMes, agruparOPsPorBancoFonte, reconhecerCodigoCaixaExistente, classificarArquivo, avisosPendentes } from '../consignacoes-mensal.js?v=3.13.0.357fc820';
 const moeda = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export function telaConsignacoes(el) {
@@ -14,6 +14,10 @@ export function telaConsignacoes(el) {
   let previstoFolha=null;
   let arquivos=[],esperados={},revisao=0,ocupado=true,ativo=true,erroCarga=false,modoOP=true;
   const urls=new Set();
+  // Com a folha lançada, o esperado de cada banco é o desconto do RH: não depende de digitar nem de confirmar a folha.
+  const daFolha=d=>!!previstoFolha&&Number.isSafeInteger(previstoFolha.totais?.[d]);
+  const esperadosEfetivos=()=>previstoFolha?{...esperados,...Object.fromEntries(DESTINOS.filter(daFolha).map(d=>[d,previstoFolha.totais[d]]))}:esperados;
+  const situacaoFolha=()=>previstoFolha?.situacao==='lancada'?'lançada':'confirmada';
   el.innerHTML=`<style>
   .minuta .mi-acoes{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:16px 0}.minuta .mi-card{border:1px solid #dce3ed;border-radius:12px;padding:20px;margin:16px 0;background:#fff}.minuta .mi-total{font-size:1.6rem;font-weight:700;color:#174665}.minuta .mi-tabela{overflow:auto}.minuta table{width:100%;border-collapse:collapse}.minuta th,.minuta td{padding:10px;text-align:left;border-bottom:1px solid #e2e8f0}.minuta .mi-valor{text-align:right;white-space:nowrap}.minuta .mi-aviso{background:#fff7df;padding:14px;border-radius:8px;margin:10px 0}.minuta select{max-width:100%}.minuta summary{cursor:pointer}.minuta small{display:block;color:#526174}.minuta .mi-bancos{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.minuta .mi-bancos .mi-card{margin:0}.minuta .mi-diferenca{font-weight:700;color:#a3430c}.minuta .mi-ok{color:#14673c}.minuta input[type=search]{min-width:220px}.minuta .mi-abas{display:flex;gap:8px;overflow-x:auto;padding:6px 0 12px;scrollbar-width:thin}.minuta .mi-abas button{flex:0 0 auto;padding:11px 16px;border:1px solid #ccd8e5;border-radius:9px;background:#fff;color:#23445c;cursor:pointer;font:inherit;font-weight:600}.minuta .mi-abas button[aria-selected=true]{background:#174665;color:#fff;border-color:#174665}.minuta .mi-analise{border-left:4px solid #d98e2c;background:#fffaf1}.minuta .mi-analise li{margin:7px 0}.minuta .mi-analise .mi-candidato{border-radius:7px;padding:9px;background:#fff}.minuta .mi-pendencias{color:#7b421c}.minuta .mi-card button{max-width:100%}@media(max-width:600px){.minuta .mi-card{padding:13px}.minuta .mi-bancos{grid-template-columns:1fr}.minuta th,.minuta td{padding:7px;font-size:.88rem}.minuta .mi-acoes>*{min-width:0}.minuta input[type=search]{min-width:0;width:100%}}
   .minuta [hidden]{display:none!important}
@@ -103,7 +107,7 @@ export function telaConsignacoes(el) {
       return;
     }
     if (!grupos.length) return;
-    const c = conferenciaMensal(arquivos, esperados), w = window.open('', '_blank');
+    const c = conferenciaMensal(arquivos, esperadosEfetivos()), w = window.open('', '_blank');
     if (!w) { status('Permita a abertura da janela para imprimir a memória.'); return; }
     w.opener = null;
     const total = grupos.reduce((n,g)=>n+g.total,0);
@@ -119,7 +123,7 @@ export function telaConsignacoes(el) {
     const bancos = [...new Set(grupos.map(x=>x.destino))];
     const nomeBanco = individual ? g.destino : (bancos.length===1?bancos[0]:'Vários bancos');
     const pelaFolha = grupos.some(x=>x.origem==='folha');
-    const situacao = pelaFolha ? 'Valores da folha confirmada no SISDIFI, antes da minuta de arrecadação' : c.conferido ? 'Valores mensais conciliados com os totais esperados' : 'Conferência mensal pendente / incompleta';
+    const situacao = pelaFolha ? 'Valores da folha '+situacaoFolha()+' no SISDIFI, antes da minuta de arrecadação' : c.conferido ? 'Valores mensais conciliados com os totais esperados' : 'Conferência mensal pendente / incompleta';
     const css = [
       // A impressão física usa folha A4 verdadeira; a visualização na tela simula a folha.
       '@page{size:A4 portrait;margin:0}',
@@ -211,7 +215,7 @@ export function telaConsignacoes(el) {
       corpo+'<div class="quadro-total"><span>TOTAL PARA EMISSÃO '+(individual?'DA OP':'DAS OPS')+'</span><strong>'+moeda(total)+'</strong></div>'+
       '<div class="situacao"><strong>Situação da conferência:</strong> '+esc(situacao)+
       '. Este impresso apresenta a memória de cálculo; não substitui a OP do sistema contábil.</div>'+
-      '<p class="nota">Documento de apoio à emissão de ordem de pagamento extraorçamentária. '+(pelaFolha?'Valores descontados pelo RH na folha confirmada, por banco e fonte do empenho; conferir com a minuta de arrecadação quando ela for emitida.':'Valores apurados das minutas de arrecadação da competência informada.')+' Conferir banco, fonte de recurso, valores e documentos originais antes da emissão.</p>'+
+      '<p class="nota">Documento de apoio à emissão de ordem de pagamento extraorçamentária. '+(pelaFolha?'Valores descontados pelo RH na folha '+situacaoFolha()+', por banco e fonte do empenho; conferir com a minuta de arrecadação quando ela for emitida.':'Valores apurados das minutas de arrecadação da competência informada.')+' Conferir banco, fonte de recurso, valores e documentos originais antes da emissão.</p>'+
       '<div class="assinaturas"><span>Responsável pela conferência</span><span>Setor de Contabilidade</span><span>Autorização</span></div>'+
       '<footer class="rodape"><span>Prefeitura Municipal de Frei Inocêncio · SISDIFI</span><span>Memória emitida em '+esc(emissao)+'</span></footer></main>'+
       '</body></html>';
@@ -289,10 +293,10 @@ export function telaConsignacoes(el) {
     total:g.total,guias:g.empenhos.length,registros:g.empenhos.map(e=>({tipo:'Empenho',numero:e.empenho,data:'—',arquivo:'Lotação '+e.lotacao,centavos:e.valor}))}));
   function renderPrevisto() {
     const caixa=$('#mi-previsto');
-    if(!previstoFolha){caixa.innerHTML='<div class="mi-op-topo"><div><h2>Previsto pela folha</h2><p>Nenhuma folha confirmada nesta competência. Confirme a folha em <a href="#/folha-empenhos">Folha de pagamentos</a> para trazer os descontos de consignados e pensões por fonte, antes da minuta.</p></div></div>';return;}
+    if(!previstoFolha){caixa.innerHTML='<div class="mi-op-topo"><div><h2>Previsto pela folha</h2><p>Nenhuma folha lançada nesta competência. Envie o Resumo de Verbas em <a href="#/folha-empenhos">Folha de pagamentos</a>: os descontos de consignados e pensões por fonte aparecem aqui na hora, sem precisar confirmar a folha.</p></div></div>';return;}
     const linhas=compararPrevistoComMinutas(previstoFolha,agruparOPsPorBancoFonte(arquivos).itens);
     const temMinuta=arquivos.length>0, grupos=gruposDaFolha();
-    caixa.innerHTML='<div class="mi-op-topo"><div><h2>Previsto pela folha · '+esc(rotuloCompetencia(competencia))+'</h2><p>Descontos do RH na folha confirmada em '+esc(new Date(previstoFolha.confirmadaEm).toLocaleString('pt-BR'))+
+    caixa.innerHTML='<div class="mi-op-topo"><div><h2>Previsto pela folha · '+esc(rotuloCompetencia(competencia))+'</h2><p>'+(previstoFolha.situacao==='lancada'?'Descontos do RH na folha lançada (ainda não confirmada; não depende do pagamento pelo financeiro), atualizados em '+esc(new Date(previstoFolha.atualizadoEm||Date.now()).toLocaleString('pt-BR')):'Descontos do RH na folha confirmada em '+esc(new Date(previstoFolha.confirmadaEm).toLocaleString('pt-BR')))+
       ' (empenhos '+esc(previstoFolha.primeiro)+' a '+esc(previstoFolha.ultimo)+'). Uma linha por banco e fonte do empenho. Os totais por banco já estão como valor esperado.</p></div><strong class="mi-op-resumo">'+moeda(previstoFolha.total)+'</strong></div>'+
       '<div class="mi-tabela"><table class="mi-op-tabela"><thead><tr><th>Banco / desconto</th><th>Fonte de recurso</th><th>Empenhos</th><th style="text-align:right">Folha (RH)</th><th style="text-align:right">Minuta</th><th style="text-align:right">Diferença</th><th style="text-align:right">Ações</th></tr></thead><tbody>'+
       linhas.map(l=>{const i=grupos.findIndex(g=>g.destino===l.destino&&g.fonteCompleta===l.fonteCompleta);
@@ -312,11 +316,11 @@ export function telaConsignacoes(el) {
     });
   }
   function render() {
-    const c=conferenciaMensal(arquivos,esperados), rs=filtrados();
+    const c=conferenciaMensal(arquivos,esperadosEfetivos()), rs=filtrados();
     renderPrevisto();
     $('#mi-competencia').textContent=rotuloCompetencia(competencia);
     renderOPs(c);
-    $('#mi-bancos').innerHTML=c.blocos.map((b,i)=>`<div class="mi-card"><h3>${esc(b.destino)}</h3><small>${b.arquivos?`${b.arquivos} arquivo(s) · ${b.registros.length} lançamentos`:'Arquivo pendente'}</small><p class="mi-total">${moeda(b.total)}</p><label class="campo"><span>Valor esperado · ${esc(b.destino)}</span><input data-esperado="${i}" inputmode="decimal" placeholder="Ex.: 10.000,00" value="${b.esperado===null?'':(b.esperado/100).toFixed(2).replace('.',',')}"></label><button class="btn btn-sec" data-salvar="${i}">Salvar valor</button><p class="${b.diferenca===0?'mi-ok':'mi-diferenca'}">${b.diferenca===null?'Informe o valor para comparar':b.diferenca===0?'Sem diferença de valor':b.diferenca>0?'Sobra '+moeda(b.diferenca):'Falta '+moeda(-b.diferenca)}</p><button class="btn btn-sec" data-ver="${i}">Ver lançamentos</button></div>`).join('');
+    $('#mi-bancos').innerHTML=c.blocos.map((b,i)=>`<div class="mi-card"><h3>${esc(b.destino)}</h3><small>${b.arquivos?`${b.arquivos} arquivo(s) · ${b.registros.length} lançamentos`:'Arquivo pendente'}</small><p class="mi-total">${moeda(b.total)}</p>${daFolha(b.destino)?`<p><small>Esperado pela folha ${situacaoFolha()} (RH)</small><strong>${moeda(b.esperado)}</strong></p>`:`<label class="campo"><span>Valor esperado · ${esc(b.destino)}</span><input data-esperado="${i}" inputmode="decimal" placeholder="Ex.: 10.000,00" value="${b.esperado===null?'':(b.esperado/100).toFixed(2).replace('.',',')}"></label><button class="btn btn-sec" data-salvar="${i}">Salvar valor</button>`}<p class="${b.diferenca===0?'mi-ok':'mi-diferenca'}">${b.diferenca===null?'Informe o valor para comparar':b.diferenca===0?'Sem diferença de valor':b.diferenca>0?'Sobra '+moeda(b.diferenca):'Falta '+moeda(-b.diferenca)}</p><button class="btn btn-sec" data-ver="${i}">Ver lançamentos</button></div>`).join('');
     const documento = r => `${esc(r.tipo)} ${esc(r.numero)} · fonte(s) ${(r.fontes||[r.fonteCompleta]).map(esc).join(', ')} · ${moeda(r.centavos)} · ${esc(r.arquivo||'')} · p. ${(r.paginas||[r.pagina]).join(', ')}`;
     const hipoteses = c.investigacoes.map(t => {
       const combinacoes = t.combinacoes.map((docs,i) => `<li class="mi-candidato"><strong>Hipótese ${i+1}:</strong> ${docs.map(documento).join(' <strong>+</strong> ')} = <strong>${moeda(t.valor)}</strong></li>`).join('');
@@ -372,7 +376,7 @@ export function telaConsignacoes(el) {
       const reconhecidos=processados.reduce((s,x)=>s+x.alterados,0);
       if(reconhecidos){await gravar(processados.map(x=>x.arquivo),esperados);status(reconhecidos+' guia(s) com código 21 reconhecida(s) automaticamente como Caixa.');}
       else status('Histórico local carregado.');
-      // O previsto da folha confirmada fica no sistema compartilhado: aparece para toda a Contabilidade.
+      // O previsto da folha (lançada ou confirmada) fica no sistema compartilhado: aparece para toda a Contabilidade.
       try{const folha=await lerDoc('folha_meses',competencia);if(ativo&&folha?.previstoFolha){previstoFolha=folha.previstoFolha;}}catch(e){}}
     catch(e){erroCarga=true;status('Não foi possível abrir o histórico local. '+e.message);}
     finally{if(ativo){ocupado=false;atualizar();}}
@@ -423,7 +427,7 @@ export function telaConsignacoes(el) {
   $('#mi-csv').onclick=()=>{
     const cell=s=>'"'+String(s??'').replace(/^[=+@-]/,"'"+'$&').replace(/"/g,'""')+'"';
     const linhas=[['Competência da folha',competencia],['Conferência mensal (todos os lançamentos)'],['Destino','Importado','Esperado','Diferença','Arquivos']];
-    const c=conferenciaMensal(arquivos,esperados),num=n=>n===null?'':(n/100).toFixed(2).replace('.',',');
+    const c=conferenciaMensal(arquivos,esperadosEfetivos()),num=n=>n===null?'':(n/100).toFixed(2).replace('.',',');
     for(const b of c.blocos)linhas.push([b.destino,num(b.total),num(b.esperado),num(b.diferenca),b.arquivos]);
     linhas.push([],['Detalhamento conforme filtros'],['Destino','Tipo','Número','Data da arrecadação','Fonte','Fonte completa','Valor','Arquivo','Página']);
     for(const g of agruparMinuta(filtrados())){
@@ -434,7 +438,7 @@ export function telaConsignacoes(el) {
   };
   $('#mi-print').onclick=()=>{
     const w=window.open('','_blank');if(!w){status('Permita a abertura da janela para imprimir.');return;}w.opener=null;
-    const c=conferenciaMensal(arquivos,esperados);
+    const c=conferenciaMensal(arquivos,esperadosEfetivos());
     w.document.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Consignações ${esc(competencia)} · SISDIFI</title><style>body{font:12px Arial;padding:20px;color:#172b42}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #ccc;text-align:left}small{display:block}.mi-valor{text-align:right}h3{margin-top:28px}tr{break-inside:avoid}thead{display:table-header-group}</style><h1>SISDIFI · Conferência mensal</h1>${resumo(c)}<p>${c.conferido?'Valores das quatro categorias conferem.':'Conferência pendente: revise arquivos, valores e avisos.'}</p>${c.trocas.map(t=>`<p>Possível troca: sobra ${moeda(t.valor)} em ${esc(t.sobra)}, falta igual em ${esc(t.falta)}.</p>`).join('')}<h2>Detalhamento conforme filtros</h2>${tabela(agruparMinuta(filtrados()))}</html>`);w.document.close();w.focus();w.print();
   };
   carregar();

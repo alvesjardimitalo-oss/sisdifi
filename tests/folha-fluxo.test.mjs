@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {
   saldosDasContas, consignadosPorFonte, etapasDaFolha, normalizarFonte, contaParaFonte,
-  previstoParaConsignacoes, compararPrevistoComMinutas, assinaturaDaFolha, avisosDaConta, novaContaId
+  previstoParaConsignacoes, previstoMudou, compararPrevistoComMinutas, assinaturaDaFolha, avisosDaConta, novaContaId
 } from '../assets/js/folha-fluxo.js';
 import { analisarResumoVerbas, descontarFolhasProprias, prepararEmpenhos } from '../assets/js/folha-empenhos.js';
 
@@ -113,6 +113,20 @@ t('previsto da folha comparado com as minutas por banco e fonte', () => {
   assert.equal(linhas[0].diferenca, -100);
   assert.equal(linhas[1].folha, 0);
   assert.equal(linhas[1].diferenca, 40);
+});
+
+t('folha lançada envia o previsto sem confirmação e só regrava quando os descontos mudam', () => {
+  const previsao = v => ({ empenhos: [emp(0, { bancos: { Caixa: v, Sicoob: 500, Bradesco: 0, Pensao: 0 } })], primeiro: 5000, ultimo: 5000 });
+  const lancada = previstoParaConsignacoes(previsao(1000), { competencia: '2026-10', situacao: 'lancada', confirmadaEm: null });
+  assert.equal(lancada.situacao, 'lancada');
+  assert.equal(lancada.confirmadaEm, null);
+  assert.equal(lancada.totais['Caixa Econômica Federal'], 1000);
+  assert.equal(lancada.totais.Sicoob, 500);
+  const igual = { ...previstoParaConsignacoes(previsao(1000), { competencia: '2026-10', situacao: 'lancada' }), atualizadoEm: 'x' };
+  assert.equal(previstoMudou(lancada, igual), false);
+  assert.equal(previstoMudou(lancada, previstoParaConsignacoes(previsao(1100), { competencia: '2026-10', situacao: 'lancada' })), true);
+  assert.equal(previstoMudou(lancada, previstoParaConsignacoes(previsao(1000), { competencia: '2026-10' })), true);
+  assert.equal(previstoMudou(lancada, null), true);
 });
 
 // --- o consignado da rescisão não pode contar duas vezes ---

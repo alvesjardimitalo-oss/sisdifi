@@ -187,13 +187,22 @@ export function assinaturaDaFolha(empenhos = [], contas = [], saldos = {}) {
 }
 
 /** Pacote gravado em Consignações por mês quando a folha é confirmada. */
-export function previstoParaConsignacoes(previsao, { competencia, confirmadaEm = new Date().toISOString(), assinatura = '' } = {}) {
+export function previstoParaConsignacoes(previsao, { competencia, confirmadaEm = new Date().toISOString(), assinatura = '', situacao = 'confirmada' } = {}) {
   const c = consignadosPorFonte(previsao?.empenhos || []);
   return {
-    competencia, confirmadaEm, assinatura,
+    competencia, situacao, confirmadaEm: situacao === 'confirmada' ? confirmadaEm : null, assinatura,
     primeiro: previsao?.primeiro ?? null, ultimo: previsao?.ultimo ?? null,
     itens: c.itens, pendentes: c.pendentes, totais: c.totais, total: c.total
   };
+}
+
+/**
+ * Diz se dois previstos trazem valores diferentes (ignora as datas), para a
+ * folha lançada só regravar Consignações quando algum desconto mudar.
+ */
+export function previstoMudou(a, b) {
+  const chave = p => p ? JSON.stringify([p.competencia, p.situacao || 'confirmada', p.assinatura || '', p.primeiro, p.ultimo, p.itens, p.pendentes, p.totais]) : '';
+  return chave(a) !== chave(b);
 }
 
 /**
