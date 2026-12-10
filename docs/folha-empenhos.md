@@ -63,6 +63,7 @@ Produzir memória de lançamento com **uma linha por empenho/lotação**, sugeri
 - Salário-família: OP extraorçamentária pelo valor do Resumo, sem INSS atribuído à rubrica.
 - Salário-maternidade: identificar servidora na folha individualizada, matrícula, lotação, valor do benefício (rubrica 163) e INSS individual (rubrica 201). Confirmar dados e soma por lotação.
 - Somente o INSS individual confirmado é realocado do desconto da folha principal para a OP extraorçamentária do salário-maternidade. O total retido no conjunto das operações não é duplicado.
+- **INSS maior que o salário-maternidade** (a OP sairia negativa): não há OP. A maternidade soma ao bruto do empenho da lotação e o INSS continua no desconto da liquidação dele. A linha mostra o aviso "somado ao bruto do empenho, sem OP".
 
 ## Planilha XLSX
 A exportação em rascunho está disponível após importar qualquer Resumo de Verbas válido; a versão "conferida" exige a folha confirmada na etapa 5 (mapeamento verificado, salário-maternidade conciliado, composição de descontos sem diferenças, conta e saldo suficientes). As minutas bancárias são conferidas depois do lançamento.

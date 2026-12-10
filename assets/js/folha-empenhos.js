@@ -573,16 +573,22 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
        (a decisao abaixo), entao nela as extras nao sao somadas aqui. Nos demais
        tipos — mensal, 13o e rescisao — somam. */
     const extrasNoEmpenho=r.tipo==='extra'?0:(r.extrasNoEmpenho||0);
-    const bruto=brutoRH==null?null:brutoRH+extrasNoEmpenho
-      +(r.tipo==='extra' && incentivo>0 && decisao==='nao'?incentivo:0);
-    const maternidade=r.valores.maternidade||0,familia=r.valores.familia||0;
+    const maternidadeRH=r.valores.maternidade||0,familia=r.valores.familia||0;
     const natalidade=r.valores.natalidade||0;
+    // Somente INSS individual comprovado é transferido ao extraorçamentário.
+    const inssMaternidade=a.confirmado?Number(a.inssExtra)||0:0;
+    /* INSS da servidora maior que o salário-maternidade: a OP sairia negativa.
+       Aí a Contabilidade não faz OP — põe tudo na lotação: a maternidade soma ao
+       bruto do empenho e o INSS continua no desconto da liquidação dele. */
+    const maternidadeNoEmpenho=numeroSeguro(inssMaternidade)&&maternidadeRH>0&&inssMaternidade>maternidadeRH?maternidadeRH:0;
+    const maternidade=maternidadeRH-maternidadeNoEmpenho;
+    const inssExtra=maternidadeNoEmpenho?0:inssMaternidade;
+    const bruto=brutoRH==null?null:brutoRH+extrasNoEmpenho+maternidadeNoEmpenho
+      +(r.tipo==='extra' && incentivo>0 && decisao==='nao'?incentivo:0);
     /* Extras que viram ordem de pagamento extra-orçamentária: não entram no
        empenho, e existem em qualquer tipo de folha — a rescisão de outubro/2026
        trouxe salário-família em três lotações. */
     const ops=maternidade+familia+natalidade;
-    // Somente INSS individual comprovado é transferido ao extraorçamentário.
-    const inssExtra=a.confirmado?Number(a.inssExtra)||0:0;
     const problemas=[];
     if(contagem.get(numeros[i])>1)problemas.push('Número de empenho '+numeros[i]+' repetido em outro grupo: ajuste o primeiro número na etapa 2');
     if(r.tipoIdentificado===false)problemas.push('Identificar o tipo de folha desta lotação');
@@ -598,7 +604,7 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
     /* No 13º a maternidade (verba 847) vira OP pelo valor do resumo e o INSS
        fica onde o RH pôs: no desconto da liquidação do empenho. Não há o que
        conferir servidora a servidora para fechar. */
-    if(maternidade && r.tipo!=='decimo' && !a.confirmado)problemas.push('Conferir servidoras do salário-maternidade e INSS individual');
+    if(maternidadeRH && r.tipo!=='decimo' && !a.confirmado)problemas.push('Conferir servidoras do salário-maternidade e INSS individual');
     if(incentivoPendente)problemas.push('Confirmar se incentivo federal já integra o bruto do RH');
     if(r.tipo==='extra' && (r.composicao?.INSS||0)>0)
       problemas.push('Folha extra contém desconto INSS; conferir competência e não transferir automaticamente');
@@ -606,7 +612,7 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
        orçamentário: foi paga na extra folha do dia 10 e a folha mensal a devolve
        pela rubrica 174 negativa. Como o destino está definido e conferido, deixou
        de ser pendência — travaria a liberação todo mês nas lotações da saúde. */
-    if(!numeroSeguro(inssExtra)||inssExtra>r.inss||inssExtra>desconto)
+    if(!numeroSeguro(inssMaternidade)||inssMaternidade>r.inss||inssMaternidade>desconto)
       problemas.push('INSS do salário-maternidade inválido');
     const descontoAjustado=desconto!=null&&numeroSeguro(inssExtra)?desconto-inssExtra:null;
     /* O líquido do EMPENHO é só o orçamentário: as ordens de pagamento
@@ -643,12 +649,14 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
       lotacaoOrcamentaria:String(destino.lotacaoOrcamentaria||''),origemFicha:String(destino.origemFicha||''),
       bruto,brutoRH,incentivo,enfermagemIncluidaNoBruto:decisao||'',
       descontoRH:desconto,descontoAjustado,liquido,maisInssExtra:inssExtra,
-      familia,maternidade,natalidade,extrasNoEmpenho,liquidoRH,beneficiosOutros:r.valores.enfermagem||0,
+      familia,maternidade,maternidadeNoEmpenho,natalidade,extrasNoEmpenho,liquidoRH,beneficiosOutros:r.valores.enfermagem||0,
       bancos:r.bancos,inssOriginal:r.inss,composicao:r.composicao,
       rubricasDesconto:r.rubricasDesconto,diferencaComposicao:r.diferencaComposicao,
       composicaoTotal:r.composicaoTotal,arquivo:r.fonteArquivo,pagina:r.paginaInicio,problemas,
-      avisos:ordemContabil&&(r.tipo==='principal'||r.tipo==='extra')&&ordemContabil[r.tipo+'|'+r.lotacao]==null
-        ?['Lotação nova, fora da ordem da Contabilidade: foi para o fim da folha. Confira a posição (coluna Ordem do mapa CSV).']:[]
+      avisos:[...(ordemContabil&&(r.tipo==='principal'||r.tipo==='extra')&&ordemContabil[r.tipo+'|'+r.lotacao]==null
+        ?['Lotação nova, fora da ordem da Contabilidade: foi para o fim da folha. Confira a posição (coluna Ordem do mapa CSV).']:[]),
+        ...(maternidadeNoEmpenho?['Salário-maternidade de '+dinheiroFolha(maternidadeNoEmpenho)+' somado ao bruto do empenho, sem OP: o INSS da servidora ('+
+          dinheiroFolha(inssMaternidade)+') é maior que o benefício e continua no desconto da liquidação.']:[])]
     };
   });
   const extras=empenhos.flatMap(r=>{

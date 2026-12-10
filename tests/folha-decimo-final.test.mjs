@@ -111,6 +111,36 @@ t('número repetido entre grupos vira pendência', () => {
   assert.match(et.etapas.find(x => x.id === 'numero').pendencias.join(' '), /número repetido/);
 });
 
+// --- salário-maternidade com INSS maior que o benefício: sem OP, tudo na lotação ---
+const comMaternidade = analisarResumoVerbas(bloco({ tipo: '01-FOLHA MENSAL', lotacao: '002.004.217.00001',
+  fixa: ['100 VENCIMENTO 3.000,00'], outras: ['163 SALARIO MATERNIDADE 300,00'], descontos: ['201 I.N.S.S. 600,00'],
+  rodape: rod('3.300,00', '600,00', '2.700,00', { bruto: '3.000,00', liquidoEmpenho: '2.400,00', mais: { 'SALARIO MATERNIDADE INSS': '300,00' } }) }),
+  { tipo: 'principal' });
+const ajuste = inss => ({ 'principal|002.004.217.00001': { confirmado: true, inssExtra: inss } });
+
+t('INSS maior que a maternidade: soma ao bruto, INSS fica no empenho, sem OP', () => {
+  const p = prepararEmpenhos([comMaternidade], 1, {}, ajuste(45000));
+  const e = p.empenhos[0];
+  assert.equal(e.bruto, 330000);
+  assert.equal(e.descontoAjustado, 60000);
+  assert.equal(e.liquido, 270000);
+  assert.equal(e.maternidade, 0);
+  assert.equal(e.maternidadeNoEmpenho, 30000);
+  assert.equal(p.extras.length, 0, 'nenhuma OP');
+  assert.ok(!e.problemas.some(x => /não fecha/.test(x)), 'fecha com o total líquido do resumo');
+  assert.ok(e.avisos.some(x => /somado ao bruto do empenho, sem OP/.test(x)));
+});
+
+t('INSS menor que a maternidade: continua a OP com o INSS', () => {
+  const p = prepararEmpenhos([comMaternidade], 1, {}, ajuste(20000));
+  const e = p.empenhos[0];
+  assert.equal(e.bruto, 300000);
+  assert.equal(e.descontoAjustado, 40000);
+  const op = p.extras.find(x => x.tipo === 'Salário-maternidade');
+  assert.equal(op.bruto, 30000);
+  assert.equal(op.liquido, 10000);
+});
+
 // --- fechamento ---
 const contas = [{ id: 'c1', nome: 'Próprio', fonte: '1.500.000.0000' }, { id: 'c2', nome: 'FUNDEB', fonte: '1.540.000.0000' }];
 const comFicha = prepararEmpenhos([decimo], 5000,
