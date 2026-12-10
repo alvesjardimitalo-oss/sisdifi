@@ -160,7 +160,8 @@ export function etapasDaFolha({ arquivos = {}, primeiro, primeiros = {}, contas 
   const e2 = [];
   const tiposPresentes = [...new Set(empenhos.map(e => e.tipo))];
   const proprio = t => Number.isSafeInteger(Number(primeiros?.[t])) && Number(primeiros[t]) > 0;
-  const precisaGeral = !tiposPresentes.length || tiposPresentes.some(t => !proprio(t));
+  // Com algum grupo fixado (o 13º confirmado), os outros continuam depois dele.
+  const precisaGeral = !tiposPresentes.some(proprio);
   if (precisaGeral && (!Number.isSafeInteger(Number(primeiro)) || Number(primeiro) < 1)) e2.push('Informe o número do primeiro empenho');
   const repetidos = empenhos.filter(e => (e.problemas || []).some(p => /^Número de empenho .* repetido/.test(p)));
   if (repetidos.length) e2.push(repetidos.length + ' empenho(s) com número repetido entre grupos: mude o primeiro número de um dos grupos');

@@ -96,18 +96,23 @@ t('a parcela final do 13º nunca é descontada da folha mensal', () => {
   assert.equal(r.arquivos.find(a => a.tipo === 'principal').registros[0].valores.bruto, 2000000);
 });
 
-t('13º com numeração própria não é renumerado quando a mensal chega', () => {
+t('o 13º fixado vem antes e a mensal continua depois dele, sem digitar número', () => {
   const antes = prepararEmpenhos([decimo], 5000, {}, {}, { primeiros: { decimo: 5000 } });
-  const depois = prepararEmpenhos([mensal, decimo], 5003, {}, {}, { primeiros: { decimo: 5000 } });
+  // O campo geral ainda tem o 5000 usado no 13º: não importa mais.
+  const depois = prepararEmpenhos([mensal, decimo], 5000, {}, {}, { primeiros: { decimo: 5000 } });
+  assert.deepEqual(depois.empenhos.map(e => e.tipo), ['decimo', 'decimo', 'decimo', 'principal'], '13º primeiro na lista');
   assert.deepEqual(depois.empenhos.filter(e => e.tipo === 'decimo').map(e => e.empenho), antes.empenhos.map(e => e.empenho));
   assert.equal(depois.empenhos.find(e => e.tipo === 'principal').empenho, 5003);
   assert.equal(depois.ultimo, 5003);
+  assert.ok(depois.empenhos.every(e => !e.problemas.some(x => /repetido/.test(x))));
+  const et = etapasDaFolha({ arquivos: { principal: mensal, decimo }, primeiro: null, primeiros: { decimo: 5000 }, previsao: depois });
+  assert.equal(et.etapas.find(x => x.id === 'numero').pronta, true, 'não pede o primeiro número');
 });
 
 t('número repetido entre grupos vira pendência', () => {
-  const p = prepararEmpenhos([mensal, decimo], 5000, {}, {}, { primeiros: { decimo: 5000 } });
+  const p = prepararEmpenhos([mensal, decimo], 5000, {}, {}, { primeiros: { decimo: 5000, principal: 5001 } });
   assert.ok(p.empenhos.some(e => e.problemas.some(x => /repetido em outro grupo/.test(x))));
-  const et = etapasDaFolha({ arquivos: { principal: mensal, decimo }, primeiro: 5000, primeiros: { decimo: 5000 }, previsao: p });
+  const et = etapasDaFolha({ arquivos: { principal: mensal, decimo }, primeiro: 5000, primeiros: { decimo: 5000, principal: 5001 }, previsao: p });
   assert.match(et.etapas.find(x => x.id === 'numero').pendencias.join(' '), /número repetido/);
 });
 

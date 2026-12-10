@@ -531,8 +531,13 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
      desempata. Sem ele, só o bloco ordena: quem chamou já ordenou com
      folha-ordem.js, e desempatar por página aqui desfaria aquela ordem — que é
      justamente o que decide o número do empenho. */
+  /* Grupo com número fixado vem antes, na ordem dos números: em dezembro o
+     13º é fechado e lançado primeiro, e a folha mensal continua depois dele. */
+  const primeiros=opcoes.primeiros||{};
+  const fixo=t=>{const n=Number(primeiros[t]);return Number.isSafeInteger(n)&&n>0?n:null;};
+  const posicao=t=>fixo(t)!=null?fixo(t)-1e12:ordem.indexOf(t);
   const ordenadas=todas.sort((a,b)=>{
-    const ga=ordem.indexOf(a.tipo),gb=ordem.indexOf(b.tipo);
+    const ga=posicao(a.tipo),gb=posicao(b.tipo);
     if(ga!==gb)return ga-gb;
     if(!ordemContabil)return 0;
     if(a.tipo==='principal'||a.tipo==='extra'){
@@ -545,14 +550,17 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
      (como sempre foi). Com número próprio (opcoes.primeiros[tipo]) ele começa
      ali: é o que deixa fechar o 13º de dezembro antes da folha mensal sem que a
      chegada da mensal renumere empenhos já lançados no sistema contábil. */
-  const primeiros=opcoes.primeiros||{};
-  const numeros=[];let proximo=Number(primeiro);
+  /* Sem nenhum grupo fixado, tudo parte de `primeiro`. Com grupo fixado, os
+     demais continuam do número seguinte ao último já fixado. */
+  const numeros=[];let proximo=Number(primeiro),fim=null;
   for(let i=0;i<ordenadas.length;){
     const tipo=ordenadas[i].tipo;let j=i;
     while(j<ordenadas.length&&ordenadas[j].tipo===tipo)j++;
-    const proprio=Number(primeiros[tipo]);
-    let n=Number.isSafeInteger(proprio)&&proprio>0?proprio:proximo;
+    const proprio=fixo(tipo);
+    if(proprio==null&&fim!=null){proximo=fim;fim=null;}
+    let n=proprio??proximo;
     for(let k=i;k<j;k++)numeros[k]=n++;
+    if(proprio!=null)fim=Math.max(fim??0,n);
     proximo=n;i=j;
   }
   const contagem=new Map();for(const n of numeros)contagem.set(n,(contagem.get(n)||0)+1);

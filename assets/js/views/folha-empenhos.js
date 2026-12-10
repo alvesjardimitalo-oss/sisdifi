@@ -11,7 +11,7 @@
 import {estado,pode} from '../estado.js';
 import {consultarFichaOrcamento,alertaNaturezaFicha,fonteCompativel,classificacaoPessoal,sugerirFichaDaLotacao,fontesParaEscolher,FICHAS_PESSOAL_2026,fonteDaFicha,codigoCurto,nomeDaFonte} from '../folha-orcamento-2026.js';
 import {esc,toast} from '../ui.js';
-import {analisarResumoVerbas,analisarResumoConsolidado,descontarFolhasProprias,prepararEmpenhos,conferirConsignadosFolha,centavosFolha,dinheiroFolha,tipoDeFolhaCabecalho,competenciaNoResumo,pagamentosConsignados,atualizarFeriasNoResumo,emitirTextoCSV,categoriaRubricaDesconto,nomeDoGrupo} from '../folha-empenhos.js?v=3.23.0.d8e39def';
+import {analisarResumoVerbas,analisarResumoConsolidado,descontarFolhasProprias,prepararEmpenhos,conferirConsignadosFolha,centavosFolha,dinheiroFolha,tipoDeFolhaCabecalho,competenciaNoResumo,pagamentosConsignados,atualizarFeriasNoResumo,emitirTextoCSV,categoriaRubricaDesconto,nomeDoGrupo} from '../folha-empenhos.js?v=3.23.0.8098fbd9';
 import {extrairLinhasDaFolha} from '../folha-empenhos-pdf.js';
 import {sugerirMaternidadesDaFolha,consolidarMaternidade,lotacoesDoResumo} from '../folha-maternidade.js';
 import {varrerServidores,codigosDeDesconto,servidoresComRepasse} from '../folha-servidores.js';
@@ -26,7 +26,7 @@ import {idDaPlanilha,situacaoDaPlanilha,prepararAba,escreverNaPlanilha,PRIMEIRA_
 import {ouvir,ouvirDoc,salvar,substituir,excluir,campoApagado,tokenGooglePlanilhas} from '../db.js';
 import {carregarMes,salvarMes} from '../consignacoes-mensal.js?v=3.13.0.eb2067b6';
 import {saldosDasContas,consignadosPorFonte,etapasDaFolha,avisosDaConta,contaParaFonte,rotuloConta,novaContaId,
-  normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes,previstoMudou,consignadosPorServidor,assinaturaDosAvisos} from '../folha-fluxo.js?v=3.23.0.6b62b6f8';
+  normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes,previstoMudou,consignadosPorServidor,assinaturaDosAvisos} from '../folha-fluxo.js?v=3.23.0.a6643fe8';
 
 const CADASTRO_PENSAO='pensoes-beneficiarios';
 const tipos={principal:'Folha principal',extra:'Folha extra · incentivo federal (dia 10)',decimo:'13º salário',rescisao:'Rescisões'};
@@ -502,7 +502,7 @@ export function telaFolhaEmpenhos(el){
     const p=pacote.previsao;
     const presentes=Object.keys(tipos).filter(t=>p.empenhos.some(e=>e.tipo===t));
     const temProprio=t=>Number.isSafeInteger(Number(primeiros[t]))&&Number(primeiros[t])>0;
-    if(!primeiro&&presentes.some(t=>!temProprio(t))){$('#fe-numeracao').innerHTML='<p class="fe-alert">'+p.empenhos.length+' empenho(s) a numerar. Informe o primeiro número.</p>';return;}
+    if(!primeiro&&!presentes.some(temProprio)){$('#fe-numeracao').innerHTML='<p class="fe-alert">'+p.empenhos.length+' empenho(s) a numerar. Informe o primeiro número.</p>';return;}
     /* Cada grupo pode ter o próprio primeiro número. Vazio: continua do grupo
        anterior. Ao confirmar a folha os números ficam fixados aqui. */
     const linhas=presentes.map(t=>{
@@ -513,7 +513,7 @@ export function telaFolhaEmpenhos(el){
     }).join('');
     $('#fe-numeracao').innerHTML='<table style="max-width:760px"><thead><tr><th>Grupo</th><th>Empenhos</th><th>Quantidade</th><th>Numeração própria</th></tr></thead><tbody>'+linhas+
       '</tbody><tfoot><tr><th>Total</th><th>'+Math.min(...p.empenhos.map(e=>e.empenho))+' a '+p.ultimo+'</th><th>'+p.empenhos.length+'</th><th></th></tr></tfoot></table>'+
-      (presentes.some(temProprio)?'<p class="fe-muted">Grupo com numeração própria não muda quando chega outro arquivo do RH. Se dois grupos usarem o mesmo número, mude o primeiro número de um deles.</p>':'');
+      (presentes.some(temProprio)?'<p class="fe-muted">Grupo com numeração fixada vem primeiro e não muda quando chega outro arquivo do RH; os demais continuam do número seguinte (o campo "Primeiro número do empenho" acima deixa de valer). Para outro número, digite na coluna Numeração própria.</p>':'');
     $('#fe-numeracao').querySelectorAll('[data-primeiro-grupo]').forEach(i=>i.onchange=()=>{
       const t=i.dataset.primeiroGrupo,v=Number(i.value);
       if(!i.value.trim())delete primeiros[t];

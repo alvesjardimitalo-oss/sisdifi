@@ -20,7 +20,7 @@ O servidor recebe **50% do 13º adiantado no mês do aniversário** (verba 150, 
 - **Salário-maternidade do 13º** (verba 847, rodapé `SALARIO MATERNIDADE 13 INSS`) vira OP extraorçamentária pelo valor do resumo; o INSS fica no desconto da liquidação do empenho, como o RH o põe.
 - A pensão do 13º (238) entra na OP de pensão alimentícia, por matrícula.
 - A parcela final **nunca é descontada** da folha mensal de dezembro.
-- **Numeração por grupo:** na etapa 2 cada grupo pode ter o próprio primeiro número; ao confirmar, o primeiro número de cada grupo fica fixado. Assim o 13º fechado antes não é renumerado quando a folha mensal chegar. Se dois grupos usarem o mesmo número, a etapa 2 aponta.
+- **Numeração por grupo:** ao confirmar, o primeiro número de cada grupo fica fixado. Grupo fixado vem **antes** na lista: o 13º de dezembro é lançado primeiro e, quando a folha mensal chega no fim do mês, ela continua do número seguinte ao último do 13º, sem precisar digitar. Para outro número, use a coluna "Numeração própria" da etapa 2; se dois grupos usarem o mesmo número, a etapa 2 aponta.
 
 ### O que trava o fechamento (v3.27)
 Só trava o que impede lançar: empenho sem ficha/fonte/conta, conta usada sem saldo/fonte, número de empenho repetido e problemas do próprio empenho. Não travam mais: falta da folha mensal (quando há 13º, rescisão ou extra), **avisos de leitura depois de "Revisei os avisos"** (um aviso novo pede nova leitura) e conta cadastrada que não paga nenhum empenho desta folha. A conta é sugerida sozinha quando só uma conta tem a fonte do empenho, e a fonte quando a ficha só admite uma.
