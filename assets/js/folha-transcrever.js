@@ -33,6 +33,8 @@ export const MODELOS_HISTORICO=[
   texto:'VALOR QUE SE EMPENHA REFERE-SE A PAGAMENTO DE SALARIO DE PESSOAL CONTRATADO NO MES DE {mes}.'},
  {chave:'decimo',rotulo:'Adiantamento de 50% do 13º',
   texto:'VALOR QUE SE EMPENHA REFERE-SE A ADIANTAMENTO DE 50% DE DÉCIMO TERCEIRO; NO MES DE {mes}.'},
+ {chave:'decimoFinal',rotulo:'13º salário · parcela final',
+  texto:'VALOR QUE SE EMPENHA REFERE-SE A PAGAMENTO DA PARCELA FINAL (50% RESTANTES) DE DÉCIMO TERCEIRO; NO MES DE {mes}.'},
  {chave:'aposentadoria',rotulo:'Aposentadorias',
   texto:'VALOR QUE SE EMPENHA REFERE-SE A PAGAMENTO DE APOSENTADORIAS NO MES DE {mes}.'},
  {chave:'rescisao',rotulo:'Rescisão contratual',
@@ -103,7 +105,7 @@ export function modeloDoEmpenho(empenho={}, escolhas={}){
  const daMao=escolhas[empenho.lotacao];
  if(daMao)return daMao;
  // No 13º e na rescisão o texto é o do bloco, qualquer que seja o cargo.
- if(empenho.tipo==='decimo')return 'decimo';
+ if(empenho.tipo==='decimo')return empenho.parcela13==='final'?'decimoFinal':'decimo';
  if(empenho.tipo==='rescisao')return 'rescisao';
  return vinculoDoRegistro(empenho);
 }

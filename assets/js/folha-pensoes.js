@@ -11,8 +11,9 @@
 // por matrícula e rubrica, e o histórico fica pendente até ser informado.
 import { somarRubricas } from './folha-servidores.js';
 
-/** Rubricas de pensão alimentícia da folha de Frei Inocêncio. */
-export const RUBRICAS_PENSAO = ['230', '232', '233'];
+/** Rubricas de pensão alimentícia da folha de Frei Inocêncio. A 238 é a
+ *  pensão descontada do 13º ("DESC. 13º PENSÃO ALIMENTAÇÃO", dezembro/2026). */
+export const RUBRICAS_PENSAO = ['230', '232', '233', '238'];
 export const DESTINO_PENSAO = 'Pensão alimentícia';
 
 export const chaveCadastro = (matricula, rubrica) => String(matricula || '') + '|' + String(rubrica || '');

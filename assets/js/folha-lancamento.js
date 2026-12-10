@@ -243,6 +243,8 @@ export const GRUPOS_PLANILHA = {
   principal: 'FOLHA DE PAGAMENTO', extra: 'FOLHA EXTRA',
   decimo: 'ADIANTAMENTO DE 50% 13º SALÁRIO', rescisao: 'RECISÃO CONTRATUAL'
 };
+/** 13º de dezembro: o restante, já sem o adiantamento de 50%, com INSS e IR. */
+export const GRUPO_DECIMO_FINAL = '13º SALÁRIO · PARCELA FINAL';
 /** Colunas (0 = A): D ficha, F bruto, G histórico — o grupo do empenho é D–G. */
 export const COLUNA_FICHA_PLANILHA = 3;
 export const COLUNA_BRUTO_PLANILHA = 5;
@@ -299,7 +301,7 @@ export function linhasDaPlanilha(empenhos = [], lanc = { linhas: [] }) {
     const fam = l.ops.filter(o => o.tipo === 'Salário-família');
     const mat = l.ops.filter(o => o.tipo !== 'Salário-família');
     const soma = (xs, k) => xs.reduce((n, o) => n + o[k], 0);
-    const rotulo = l.tipo !== grupo ? (GRUPOS_PLANILHA[l.tipo] || String(l.tipo).toUpperCase()) : '';
+    const rotulo = l.tipo !== grupo ? ((l.tipo === 'decimo' && e.parcela13 === 'final' ? GRUPO_DECIMO_FINAL : GRUPOS_PLANILHA[l.tipo]) || String(l.tipo).toUpperCase()) : '';
     grupo = l.tipo;
     const ou = v => (v ? v : null);
     return [

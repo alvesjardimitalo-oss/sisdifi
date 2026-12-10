@@ -63,7 +63,7 @@ export function gerarPlanilhaFolha(previsao,{competencia='',status='RASCUNHO',co
     const opBruto=(r.familia||0)+(r.maternidade||0)+(r.natalidade||0);
     const opInss=r.maisInssExtra||0;
     const cacheLiquido=(r.bruto||0)-(r.descontoAjustado||0)+opBruto-opInss;
-    modelo.push([r.tipo!==grupoAnterior?nomeGrupo[r.tipo]:'',
+    modelo.push([r.tipo!==grupoAnterior?(r.tipo==='decimo'&&r.parcela13==='final'?'13º SALÁRIO · PARCELA FINAL':nomeGrupo[r.tipo]):'',
       r.empenho,r.secretaria,r.ficha||'',r.fonte||'',r.conta||'',
       r.bruto==null?'':{centavos:r.bruto},
       r.descontoAjustado==null?'':{centavos:r.descontoAjustado},'',
@@ -83,7 +83,7 @@ export function gerarPlanilhaFolha(previsao,{competencia='',status='RASCUNHO',co
   for(const r of previsao.empenhos) {
     const n=emp.length+1;
     const c=r.composicao||{},cent=k=>({centavos:c[k]||0});
-    emp.push([r.empenho,{principal:'Folha principal',extra:'Folha extra · incentivo federal',decimo:'Adiantamento 13º',rescisao:'Rescisões'}[r.tipo],
+    emp.push([r.empenho,{principal:'Folha principal',extra:'Folha extra · incentivo federal',decimo:r.parcela13==='final'?'13º parcela final':'Adiantamento 13º',rescisao:'Rescisões'}[r.tipo],
       r.secretaria,r.vinculo,r.lotacao,r.ficha,r.fonte,r.conta,
       r.bruto==null?'':{centavos:r.bruto},
       cent('Caixa'),cent('Sicoob'),cent('Bradesco'),cent('Pensao'),cent('INSS'),cent('IRRF'),cent('Outros'),

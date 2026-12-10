@@ -11,25 +11,27 @@
 import {estado,pode} from '../estado.js';
 import {consultarFichaOrcamento,alertaNaturezaFicha,fonteCompativel,classificacaoPessoal,sugerirFichaDaLotacao,fontesParaEscolher,FICHAS_PESSOAL_2026,fonteDaFicha,codigoCurto,nomeDaFonte} from '../folha-orcamento-2026.js';
 import {esc,toast} from '../ui.js';
-import {analisarResumoVerbas,analisarResumoConsolidado,descontarFolhasProprias,prepararEmpenhos,conferirConsignadosFolha,centavosFolha,dinheiroFolha,tipoDeFolhaCabecalho,competenciaNoResumo,pagamentosConsignados,atualizarFeriasNoResumo,emitirTextoCSV,categoriaRubricaDesconto} from '../folha-empenhos.js?v=3.23.0.997c05d0';
+import {analisarResumoVerbas,analisarResumoConsolidado,descontarFolhasProprias,prepararEmpenhos,conferirConsignadosFolha,centavosFolha,dinheiroFolha,tipoDeFolhaCabecalho,competenciaNoResumo,pagamentosConsignados,atualizarFeriasNoResumo,emitirTextoCSV,categoriaRubricaDesconto,nomeDoGrupo} from '../folha-empenhos.js?v=3.23.0.5642d504';
 import {extrairLinhasDaFolha} from '../folha-empenhos-pdf.js';
 import {sugerirMaternidadesDaFolha,consolidarMaternidade,lotacoesDoResumo} from '../folha-maternidade.js';
 import {varrerServidores,codigosDeDesconto,servidoresComRepasse} from '../folha-servidores.js';
 import {coberturaPorConta,quadroDaFolha,previsaoDaFolha} from '../folha-cobertura.js?v=0.11136a99.11136a99.11136a99';
-import {pensoesParaOP,chaveCadastro,RUBRICAS_PENSAO} from '../folha-pensoes.js?v=3.26.0.6d3bdba8';
-import {passosDoEmpenho,conferirEmpenho,fichasOPpendentes,modeloDoEmpenho,textoDoModelo,MODELOS_HISTORICO} from '../folha-transcrever.js?v=0.151635e2.151635e2.151635e2';
+import {pensoesParaOP,chaveCadastro,RUBRICAS_PENSAO} from '../folha-pensoes.js?v=3.26.0.0b459cca';
+import {passosDoEmpenho,conferirEmpenho,fichasOPpendentes,modeloDoEmpenho,textoDoModelo,MODELOS_HISTORICO} from '../folha-transcrever.js?v=0.151635e2.151635e2.c48d7fac';
 import {ordemDasLotacoes} from '../folha-ordem.js?v=3.23.0.06d2837c';
-import {gerarPlanilhaFolha} from '../folha-empenhos-xlsx.js?v=3.23.0.418e5047';
-import {abrirAssistente} from './folha-assistente.js?v=0.c52abb25.e485a7bc.34c32dd0';
-import {linhasDeLancamento,COLUNAS_DESCONTO,linhasDaPlanilha,textoParaColar} from '../folha-lancamento.js?v=0.06922c72.06922c72.06922c72';
+import {gerarPlanilhaFolha} from '../folha-empenhos-xlsx.js?v=3.23.0.bf8de793';
+import {abrirAssistente} from './folha-assistente.js?v=0.c52abb25.e485a7bc.f0d8514a';
+import {linhasDeLancamento,COLUNAS_DESCONTO,linhasDaPlanilha,textoParaColar} from '../folha-lancamento.js?v=0.06922c72.06922c72.57ba2dab';
 import {idDaPlanilha,situacaoDaPlanilha,prepararAba,escreverNaPlanilha,PRIMEIRA_LINHA} from '../folha-planilha-google.js?v=0.61d2fad0.61d2fad0.61d2fad0';
 import {ouvir,ouvirDoc,salvar,substituir,excluir,campoApagado,tokenGooglePlanilhas} from '../db.js';
 import {carregarMes,salvarMes} from '../consignacoes-mensal.js?v=3.13.0.eb2067b6';
 import {saldosDasContas,consignadosPorFonte,etapasDaFolha,avisosDaConta,contaParaFonte,rotuloConta,novaContaId,
-  normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes,previstoMudou,consignadosPorServidor} from '../folha-fluxo.js?v=3.23.0.f8a43282';
+  normalizarFonte,assinaturaDaFolha,previstoParaConsignacoes,previstoMudou,consignadosPorServidor,assinaturaDosAvisos} from '../folha-fluxo.js?v=3.23.0.6b62b6f8';
 
 const CADASTRO_PENSAO='pensoes-beneficiarios';
-const tipos={principal:'Folha principal',extra:'Folha extra · incentivo federal (dia 10)',decimo:'Adiantamento de 50% do 13º',rescisao:'Rescisões'};
+const tipos={principal:'Folha principal',extra:'Folha extra · incentivo federal (dia 10)',decimo:'13º salário',rescisao:'Rescisões'};
+/* O 13º tem duas parcelas: o adiantamento de 50% (mês do aniversário) e a final (dezembro). */
+const nomeEmpenho=e=>nomeDoGrupo(e?.tipo,e?.parcela13);
 const formato=c=>(Number(c||0)/100).toFixed(2).replace('.',',');
 const lerValor=v=>{const t=String(v||'').trim();if(!t)return null;return centavosFolha(/^\d+$/.test(t)?t+',00':t);};
 function baixar(nome,blob){
@@ -81,6 +83,7 @@ export function telaFolhaEmpenhos(el){
   let competencia=new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0');
   let primeiro=null,fontesRH={},legado=null,pessoas=[],base={mes:{},mapa:{},contas:{},arquivos:{}},escutas=[],renderPendente=false,mapa={},contas=[],saldos={},aprovouMapa=false,confirmacao=null;
   let cadastroPensao={};
+  let primeiros={},avisosRevisados='';
   let minutas=[],alertas=[],origemIndividual='',filtro='todos',visao='resumo',carregando=false,ativa=true,etapa='arquivos';
   const $=sel=>el.querySelector(sel);
   const leituraAtual=()=>{
@@ -173,24 +176,25 @@ export function telaFolhaEmpenhos(el){
     '</div><p id="fe-status" class="fe-muted" role="status" aria-live="polite"></p><nav class="fe-passos" id="fe-passos" aria-label="Etapas"></nav></section>'+
     '<section class="fe-card fe-lanc" id="fe-lancamento"></section>'+
     passo('arquivos',1,'Arquivos do RH',
-      '<p class="fe-muted">Envie, nesta ordem, o <strong>Resumo de Verbas</strong> e a <strong>Folha de pagamento</strong> do mês; depois o Resumo de Verbas do <strong>13º</strong> e o das <strong>rescisões</strong>, quando houver. O resumo mensal do RH já contém o 13º e as rescisões: o SISDIFI desconta esses valores do mensal e gera empenhos separados, sem contar o mesmo dinheiro duas vezes.</p>'+
+      '<p class="fe-muted">Envie, nesta ordem, o <strong>Resumo de Verbas</strong> e a <strong>Folha de pagamento</strong> do mês; depois o Resumo de Verbas do <strong>13º</strong> e o das <strong>rescisões</strong>, quando houver. O resumo mensal do RH já contém o adiantamento do 13º e as rescisões: o SISDIFI desconta esses valores do mensal e gera empenhos separados, sem contar o mesmo dinheiro duas vezes.</p>'+
+      '<p class="fe-muted"><strong>13º de dezembro (parcela final):</strong> pode ser fechado sozinho, antes da folha mensal. Envie o Resumo de Verbas do 13º e a Folha de pagamento do 13º; o bruto já vem sem o adiantamento de 50% pago no mês do aniversário, e os descontos são o INSS, o IR e a pensão do 13º. Ele nunca é descontado da folha mensal.</p>'+
       '<div class="fe-files">'+
         '<div>'+slot('principal','Folha mensal · Resumo de Verbas','Totais por lotação: bruto, descontos e líquido. Obrigatório.','principal')+
-          slot('nominal','Folha mensal · Folha de pagamento','Folha nominal para identificar salário-maternidade e descontos de pensão por matrícula.','nominal')+'</div>'+
-        '<div>'+slot('decimo','13º salário · Resumo de Verbas','Adiantamento de 50% do 13º. Opcional: só quando houver na competência.','decimo')+'</div>'+
+          slot('nominal','Folha de pagamento (nominal)','Do mês ou do 13º: identifica salário-maternidade, pensões e empréstimos por matrícula.','nominal')+'</div>'+
+        '<div>'+slot('decimo','13º salário · Resumo de Verbas','Adiantamento de 50% ou parcela final de dezembro (TIPO CÁLCULO 05). Opcional.','decimo')+'</div>'+
         '<div>'+slot('rescisao','Rescisões · Resumo de Verbas','Opcional: só quando houver rescisões na competência.','rescisao')+'</div>'+
       '</div>'+
       '<details class="fe-sub"><summary>Outros casos</summary><div class="fe-files" style="margin-top:10px">'+
         slot('extra','Folha extra do dia 10 · Resumo de Verbas','Incentivo da enfermagem e diferenças salariais pagas no dia 10.','extra')+
         slot('automatico','PDF único com todos os resumos','Um só PDF com folha mensal, 13º e rescisões juntos. Substitui os arquivos acima.','automatico')+
       '</div></details>'+
-      '<div id="fe-avisos"></div>'+
+      '<div id="fe-avisos"></div><div id="fe-revisar-avisos"></div>'+
       '<div id="fe-bloco-maternidade"><div class="fe-actions" style="margin-top:12px"><h2 style="font-size:1rem">Servidoras com salário-maternidade</h2><button id="fe-nova-servidora" type="button" class="btn btn-sec">+ Adicionar registro</button></div>'+
         '<p class="fe-muted">O INSS individual confirmado sai do desconto do empenho e vai para a retenção da OP extraorçamentária. A rubrica 229 (prorrogação) não é convertida automaticamente. Se o layout nominal não for reconhecido, preencha com base no contracheque.</p>'+
         '<div id="fe-pessoas"></div></div>'+
       '<div class="fe-continuar"><button type="button" class="btn" data-ir="numero">Continuar</button></div>')+
     passo('numero',2,'Número do primeiro empenho',
-      '<p class="fe-muted">Digite o primeiro número: os empenhos são numerados a partir dele, na ordem da planilha da Contabilidade — folha mensal por secretaria (Gabinete, Administração, Cultura, Fazenda… Ação Social), depois folha extra, adiantamento do 13º e rescisões.</p>'+
+      '<p class="fe-muted">Digite o primeiro número: os empenhos são numerados a partir dele, na ordem da planilha da Contabilidade — folha mensal por secretaria (Gabinete, Administração, Cultura, Fazenda… Ação Social), depois folha extra, 13º e rescisões. Um grupo pode ter numeração própria (ex.: o 13º de dezembro, fechado antes da folha mensal): ao confirmar, a numeração de cada grupo fica fixada e a chegada de outro arquivo não renumera o que já foi lançado.</p>'+
       '<div class="fe-grid"><label class="campo"><span>Primeiro número do empenho</span><input type="number" min="1" id="fe-inicio" placeholder="Ex.: 5000"></label></div>'+
       '<div id="fe-numeracao"></div>'+
       '<div class="fe-continuar"><button type="button" class="btn btn-sec" data-ir="arquivos">Voltar</button><button type="button" class="btn" data-ir="saldos">Continuar</button></div>')+
@@ -205,7 +209,7 @@ export function telaFolhaEmpenhos(el){
       '<div id="fe-resumo-contas"></div>'+
       '<div class="fe-actions"><button class="btn btn-sec" id="fe-baixar-mapa" type="button">Baixar modelo CSV</button>'+
       '<label class="btn btn-sec" style="cursor:pointer">Importar mapa CSV <input id="fe-ler-mapa" type="file" accept=".csv,text/csv" style="display:none"></label>'+
-      '<label class="campo"><span>Filtrar empenhos</span><select id="fe-filtro"><option value="todos">Todos</option><option value="pendentes">Com pendências</option><option value="principal">Folha principal</option><option value="extra">Folha extra</option><option value="decimo">13º adiantamento</option><option value="rescisao">Rescisões</option></select></label>'+
+      '<label class="campo"><span>Filtrar empenhos</span><select id="fe-filtro"><option value="todos">Todos</option><option value="pendentes">Com pendências</option><option value="principal">Folha principal</option><option value="extra">Folha extra</option><option value="decimo">13º salário</option><option value="rescisao">Rescisões</option></select></label>'+
       '<label class="campo"><span>Visualização</span><select id="fe-visao"><option value="resumo">Preencher ficha e fonte</option><option value="planilha">Planilha de empenhos</option><option value="transcrever">Transcrever: um empenho por vez</option><option value="composicao">Composição dos descontos</option></select></label></div>'+
       '<div id="fe-kpis" class="fe-kpis"></div><div id="fe-pendencias"></div>'+
       '<div class="fe-scroll" id="fe-tabela" role="region" aria-label="Visualização dos empenhos"></div><div id="fe-extras"></div>'+
@@ -244,22 +248,28 @@ export function telaFolhaEmpenhos(el){
     const mapaConsulta=Object.fromEntries([...new Set([...Object.keys(mapa),...Object.keys(sugestoes)])].map(chave=>{
       const m=mapa[chave]||{},sug=sugestoes[chave];
       const ficha=m.ficha||sug?.ficha||'';
-      const ref=localizarFicha(ficha),c=contaPorId(m.contaId);
-      return [chave,{...m,ficha,
-        fonte:m.fonte||sug?.fonte||'',
+      const ref=localizarFicha(ficha);
+      /* Ficha que só admite uma fonte já diz a fonte; fonte que só uma conta
+         paga já diz a conta. Sem isto, com a ficha sugerida, cada empenho
+         esperava a conta escolhida à mão (63 no 13º de dezembro/2026). É
+         sugestão: a escolha gravada no mapa sempre manda. */
+      const fonte=m.fonte||sug?.fonte||(ref&&!ref.ambiguo&&ref.fontes?.length===1?ref.fontes[0]:'');
+      const c=contaPorId(m.contaId)||(fonte?contaParaFonte(contas,fonte):null);
+      return [chave,{...m,ficha,fonte,contaId:c?c.id:'',contaSugerida:!!c&&!contaPorId(m.contaId),
         desdobramento:m.desdobramento||sug?.desdobramento||'',
         sugerida:!m.ficha&&!!sug?.ficha,
         confiancaFicha:m.ficha?'':(sug?.confianca||''),
         motivoFicha:m.ficha?'':(sug?.motivo||''),
         secretaria:m.secretaria||ref?.unidade||'',lotacaoOrcamentaria:m.lotacaoOrcamentaria||ref?.acao||'',conta:c?rotuloConta(c):''}];
     }));
-    const previsao=prepararEmpenhos(arquivosLista(),primeiro||1,mapaConsulta,maternidade.ajustes,{ordem:ordemDasLotacoes(mapa)});
+    const previsao=prepararEmpenhos(arquivosLista(),primeiro||1,mapaConsulta,maternidade.ajustes,{ordem:ordemDasLotacoes(mapa),primeiros});
     for(const emp of previsao.empenhos){
       const ref=localizarFicha(emp.ficha);
       const tipo=classificacaoPessoal(ref?.naturezas||[]);
       emp.classificacaoOrcamentaria=tipo.codigo?tipo.titulo:'';
       emp.codigoNatureza=tipo.codigo;
-      emp.contaId=(mapa[emp.id]||mapa[emp.lotacao]||{}).contaId||'';
+      const consulta=mapaConsulta[emp.id]||mapaConsulta[emp.lotacao]||{};
+      emp.contaId=consulta.contaId||'';emp.contaSugerida=!!consulta.contaSugerida;
     }
     for(const x of previsao.extras){
       const origem=previsao.empenhos.find(e=>e.empenho===x.empenhoReferencia);
@@ -269,7 +279,7 @@ export function telaFolhaEmpenhos(el){
   };
   const situacaoGeral=pacote=>{
     const arquivos=arquivosAtuais();
-    return etapasDaFolha({arquivos,primeiro,contas,saldos,previsao:pacote?.previsao,maternidade:pacote?.maternidade,
+    return etapasDaFolha({arquivos,primeiro,primeiros,avisosRevisados,contas,saldos,previsao:pacote?.previsao,maternidade:pacote?.maternidade,
       alertas:leituraAtual().alertasAtivos,avisosArquivos:[...new Set(arquivosLista().flatMap(a=>a.avisos||[]))],conferiuFichas:aprovouMapa});
   };
   const assinaturaAtual=pacote=>pacote?assinaturaDaFolha(pacote.previsao.empenhos,contas,saldos):'';
@@ -286,7 +296,7 @@ export function telaFolhaEmpenhos(el){
      liquidação e o que já foi digitado, para retomar de onde parou em vez de
      recomeçar. Os modelos de histórico e as fichas extra-orçamentárias
      também ficam aqui, então são escolhidos uma vez por competência. */
-  const CAMPOS_MES=['primeiro','pessoas','aprovouMapa','origemIndividual','confirmacao','alertas','previstoFolha',
+  const CAMPOS_MES=['primeiro','primeiros','avisosRevisados','pessoas','aprovouMapa','origemIndividual','confirmacao','alertas','previstoFolha',
     'numerosOP','dataLiquidacao','transcritos','fichasOP','escolhasHistorico','textosHistorico'];
   let previstoFolha=null;
   /* empenhoAtual, e não `atual`: persistir() já tem uma local com esse nome,
@@ -297,7 +307,7 @@ export function telaFolhaEmpenhos(el){
      (salvar com merge), então uma pessoa não apaga a marcação da outra; por
      isso fica fora de CAMPOS_MES, que grava o campo inteiro. */
   let preenchimento={},assistente=null;
-  const valoresMes=()=>({primeiro,pessoas,aprovouMapa,origemIndividual,confirmacao,alertas,previstoFolha,
+  const valoresMes=()=>({primeiro,primeiros,avisosRevisados,pessoas,aprovouMapa,origemIndividual,confirmacao,alertas,previstoFolha,
     numerosOP,dataLiquidacao,transcritos,fichasOP,escolhasHistorico,textosHistorico});
   function persistir(){
     if(!uid||!ativa||carregando)return Promise.resolve();
@@ -346,17 +356,18 @@ export function telaFolhaEmpenhos(el){
     for(const parar of escutas)try{parar();}catch(e){}
     escutas=[];base={mes:{},mapa:{},contas:{},arquivos:{}};ultimaAlteracao=null;
     const alvo=competencia;carregando=true;status('Carregando '+alvo+'…');
-    primeiro=null;fontesRH={};legado=null;pessoas=[];aprovouMapa=false;origemIndividual='';saldos={};confirmacao=null;alertas=[];minutas=[];previstoFolha=null;
+    primeiro=null;primeiros={};avisosRevisados='';fontesRH={};legado=null;pessoas=[];aprovouMapa=false;origemIndividual='';saldos={};confirmacao=null;alertas=[];minutas=[];previstoFolha=null;
     let prontos=0;const pronto=()=>{if(++prontos===4){carregando=false;
-      if(!fontesRH.mensal&&etapa!=='arquivos')etapa='arquivos';
-      status(fontesRH.mensal?'Folha compartilhada: o que você e os outros usuários da Contabilidade preencherem aparece aqui na hora.':'Nenhum arquivo nesta competência. Comece pelos arquivos do RH.');}
+      const algum=Object.values(arquivosAtuais()).some(a=>a?.registros?.length);
+      if(!algum&&etapa!=='arquivos')etapa='arquivos';
+      status(algum?'Folha compartilhada: o que você e os outros usuários da Contabilidade preencherem aparece aqui na hora.':'Nenhum arquivo nesta competência. Comece pelos arquivos do RH.');}
       render();};
     const erro=e=>{status('Não foi possível abrir a folha compartilhada: '+(e?.message||e)+'. Confira se as regras do Firestore foram publicadas e se o seu usuário é da Contabilidade.');carregando=false;render();};
     const primeira=f=>{let v=false;return x=>{f(x);if(!v){v=true;pronto();}else renderRemoto();};};
     escutas.push(ouvirDoc('folha_meses',alvo,primeira(d=>{
       if(alvo!==competencia)return;
       const m=semMeta(d);base.mes=limpo(m);marcar(d);
-      primeiro=m.primeiro??null;pessoas=m.pessoas||[];aprovouMapa=!!m.aprovouMapa;origemIndividual=m.origemIndividual||'';
+      primeiro=m.primeiro??null;primeiros={...(m.primeiros||{})};avisosRevisados=m.avisosRevisados||'';pessoas=m.pessoas||[];aprovouMapa=!!m.aprovouMapa;origemIndividual=m.origemIndividual||'';
       saldos={...(m.saldos||{})};confirmacao=m.confirmacao||null;alertas=m.alertas||[];previstoFolha=m.previstoFolha||null;
       numerosOP={...(m.numerosOP||{})};dataLiquidacao=m.dataLiquidacao||'';transcritos=m.transcritos||[];
       preenchimento={...(m.preenchimento||{})};
@@ -427,9 +438,17 @@ export function telaFolhaEmpenhos(el){
       if(b)b.hidden=!v||k==='automatico';
     }
     const descontados=descontarFolhasProprias(Object.values(arquivos));
+    const listaAvisos=[...new Set([...leituraAtual().alertasAtivos,...descontados.arquivos.flatMap(a=>a.avisos||[])])];
     $('#fe-avisos').innerHTML=(descontados.descontados?'<p class="fe-ok">13º e rescisões descontados da folha mensal em '+descontados.descontados+' lotação(ões).</p>':'')+
-      [...new Set([...leituraAtual().alertasAtivos,...descontados.arquivos.flatMap(a=>a.avisos||[])])].slice(0,18)
-        .map(x=>'<p class="fe-alert">'+esc(x)+'</p>').join('');
+      listaAvisos.slice(0,18).map(x=>'<p class="fe-alert">'+esc(x)+'</p>').join('')+
+      (listaAvisos.length>18?'<p class="fe-muted">… e mais '+(listaAvisos.length-18)+' aviso(s).</p>':'');
+    /* Aviso é para ler, não para travar o fechamento: quem leu marca, e a
+       marca vale só para estes avisos — um aviso novo pede nova leitura. */
+    const assinatura=assinaturaDosAvisos(listaAvisos),revisou=listaAvisos.length&&avisosRevisados===assinatura;
+    $('#fe-revisar-avisos').innerHTML=listaAvisos.length?'<p><label><input type="checkbox" id="fe-revisei-avisos"'+(revisou?' checked':'')+'> Revisei os '+listaAvisos.length+
+      ' aviso(s) acima. Eles não impedem confirmar a folha; o que de fato trava aparece nas pendências de cada empenho.</label></p>':'';
+    const caixa=$('#fe-revisei-avisos');
+    if(caixa)caixa.onchange=()=>{avisosRevisados=caixa.checked?assinatura:'';persistir();render();};
   }
   function renderContas(pacote){
     const fontes=[...new Set(FICHAS_PESSOAL_2026.flatMap(f=>f.fontes))].sort();
@@ -481,11 +500,30 @@ export function telaFolhaEmpenhos(el){
     $('#fe-inicio').value=primeiro??'';
     if(!pacote){$('#fe-numeracao').innerHTML='<p class="fe-muted">Envie os arquivos do RH para ver a numeração.</p>';return;}
     const p=pacote.previsao;
-    if(!primeiro){$('#fe-numeracao').innerHTML='<p class="fe-alert">'+p.empenhos.length+' empenho(s) a numerar. Informe o primeiro número.</p>';return;}
-    const grupos=Object.keys(tipos).map(t=>{const l=p.empenhos.filter(e=>e.tipo===t);return l.length?[tipos[t],l[0].empenho,l.at(-1).empenho,l.length]:null;}).filter(Boolean);
-    $('#fe-numeracao').innerHTML='<table style="max-width:620px"><thead><tr><th>Grupo</th><th>Empenhos</th><th>Quantidade</th></tr></thead><tbody>'+
-      grupos.map(g=>'<tr><td>'+esc(g[0])+'</td><td>'+g[1]+(g[2]!==g[1]?' a '+g[2]:'')+'</td><td>'+g[3]+'</td></tr>').join('')+
-      '</tbody><tfoot><tr><th>Total</th><th>'+p.primeiro+' a '+p.ultimo+'</th><th>'+p.empenhos.length+'</th></tr></tfoot></table>';
+    const presentes=Object.keys(tipos).filter(t=>p.empenhos.some(e=>e.tipo===t));
+    const temProprio=t=>Number.isSafeInteger(Number(primeiros[t]))&&Number(primeiros[t])>0;
+    if(!primeiro&&presentes.some(t=>!temProprio(t))){$('#fe-numeracao').innerHTML='<p class="fe-alert">'+p.empenhos.length+' empenho(s) a numerar. Informe o primeiro número.</p>';return;}
+    /* Cada grupo pode ter o próprio primeiro número. Vazio: continua do grupo
+       anterior. Ao confirmar a folha os números ficam fixados aqui. */
+    const linhas=presentes.map(t=>{
+      const l=p.empenhos.filter(e=>e.tipo===t),repetido=l.some(e=>(e.problemas||[]).some(x=>/^Número de empenho/.test(x)));
+      return '<tr><td>'+esc(nomeEmpenho(l[0]))+'</td><td'+(repetido?' class="fe-neg"':'')+'>'+l[0].empenho+(l.length>1?' a '+l.at(-1).empenho:'')+(repetido?' · repetido':'')+'</td><td>'+l.length+'</td>'+
+        '<td><input type="number" min="1" style="width:110px" data-primeiro-grupo="'+t+'" value="'+(temProprio(t)?Number(primeiros[t]):'')+'" placeholder="continua">'+
+        (temProprio(t)?' <button type="button" class="btn btn-sec btn-peq" data-soltar-grupo="'+t+'" title="Voltar a continuar a numeração do grupo anterior">soltar</button>':'')+'</td></tr>';
+    }).join('');
+    $('#fe-numeracao').innerHTML='<table style="max-width:760px"><thead><tr><th>Grupo</th><th>Empenhos</th><th>Quantidade</th><th>Numeração própria</th></tr></thead><tbody>'+linhas+
+      '</tbody><tfoot><tr><th>Total</th><th>'+Math.min(...p.empenhos.map(e=>e.empenho))+' a '+p.ultimo+'</th><th>'+p.empenhos.length+'</th><th></th></tr></tfoot></table>'+
+      (presentes.some(temProprio)?'<p class="fe-muted">Grupo com numeração própria não muda quando chega outro arquivo do RH. Se dois grupos usarem o mesmo número, mude o primeiro número de um deles.</p>':'');
+    $('#fe-numeracao').querySelectorAll('[data-primeiro-grupo]').forEach(i=>i.onchange=()=>{
+      const t=i.dataset.primeiroGrupo,v=Number(i.value);
+      if(!i.value.trim())delete primeiros[t];
+      else if(!Number.isSafeInteger(v)||v<1){toast('Informe número inicial válido.','erro');render();return;}
+      else primeiros[t]=v;
+      primeiros={...primeiros};persistir();render();
+    });
+    $('#fe-numeracao').querySelectorAll('[data-soltar-grupo]').forEach(b=>b.onclick=()=>{
+      primeiros={...primeiros};delete primeiros[b.dataset.soltarGrupo];persistir();render();
+    });
   }
   function renderFichas(pacote,sitContas){
     if(!pacote){
@@ -559,7 +597,7 @@ export function telaFolhaEmpenhos(el){
           '<label class="fe-feito"><input type="checkbox" data-feito'+(feitos.has(r.id)?' checked':'')+'> transcrito</label>'+
         '</div>'+
         '<h3>Empenho '+r.empenho+' · '+esc(r.secretaria||'')+' · '+esc(r.vinculo||'')+'</h3>'+
-        '<p class="fe-muted">Lotação '+esc(r.lotacao)+' · '+esc(tipos[r.tipo]||r.tipo)+'</p>'+
+        '<p class="fe-muted">Lotação '+esc(r.lotacao)+' · '+esc(nomeEmpenho(r))+'</p>'+
         '<div class="fe-scroll"><table class="fe-campos"><tbody>'+corpo+
           '<tr class="fe-grupo"><td colspan="3">Conferência</td></tr>'+linhasConf+'</tbody></table></div>'+
         aviso+'</section>';
@@ -630,7 +668,7 @@ export function telaFolhaEmpenhos(el){
         const extras=ops.get(r.empenho)||[];
         const input=(campo,rotulo,valor,atributos='')=>'<td><input aria-label="'+rotulo+
           '" data-ref="'+esc(r.id)+'" data-campo="'+campo+'" value="'+esc(valor||'')+'"'+atributos+'></td>';
-        return '<tr><td>'+esc(tipos[r.tipo])+'</td><td><strong>'+r.empenho+'</strong><br><small>'+esc(r.lotacao)+'</small></td>'+
+        return '<tr><td>'+esc(nomeEmpenho(r))+'</td><td><strong>'+r.empenho+'</strong><br><small>'+esc(r.lotacao)+'</small></td>'+
           input('secretaria','Secretaria',r.secretaria)+
           input('ficha','Ficha',r.ficha,' list="fe-fichas-2026"'+
             (r.fichaSugerida?' class="fe-sugerida" title="'+esc(r.motivoFicha||'')+'"':''))+
@@ -677,7 +715,7 @@ export function telaFolhaEmpenhos(el){
             '" data-campo="'+nome+'" value="'+esc(valor||'')+'"></label>';
           const avisos=[...r.problemas,...(r.avisos||[]),avisoFicha,avisoFonte,avisoNatureza,avisoConta].filter(Boolean);
           const resumo=avisos.length?avisos.length+' aviso(s)':'Ver detalhes';
-          return '<tr><td><strong>'+r.empenho+'</strong><small>'+esc(r.secretaria||tipos[r.tipo])+'</small>'+
+          return '<tr><td><strong>'+r.empenho+'</strong><small>'+esc(r.secretaria||nomeEmpenho(r))+'</small>'+
             '<small>'+esc(r.lotacao)+'</small></td>'+
             '<td><input aria-label="Ficha do empenho '+r.empenho+'" list="fe-fichas-2026" data-ref="'+esc(r.id)+
               '" data-campo="ficha" value="'+esc(m.ficha||r.ficha||'')+'"'+
@@ -923,7 +961,7 @@ export function telaFolhaEmpenhos(el){
     /* Cada valor tem o botão de copiar à vista (⧉): clicar no valor também copia. */
     const cp=(v,txt)=>'<span data-cp="'+esc(v)+'">'+esc(txt??v)+'</span><button type="button" class="cpb" data-cp="'+esc(v)+'" title="Copiar" aria-label="Copiar '+esc(txt??v)+'">copiar</button>';
     const din=c=>c?cp(somenteValor(c)):'<span class="fe-muted">—</span>';
-    const nomes={principal:'Folha mensal',extra:'Folha extra',decimo:'Adiantamento do 13º',rescisao:'Rescisões'};
+    const nomes={principal:'Folha mensal',extra:'Folha extra',decimo:nomeDoGrupo('decimo',p.empenhos.find(e=>e.tipo==='decimo')?.parcela13),rescisao:'Rescisões'};
     const colunas=7+usadas.length+(temOP?1:0)+3;
     let grupo='';
     const corpo=r.linhas.map(l=>{
@@ -1157,7 +1195,12 @@ export function telaFolhaEmpenhos(el){
     status('Competência identificada automaticamente no PDF: '+comp+'.');
   }
   function lerMaternidades(linhas,nome){
-    const candidatos=sugerirMaternidadesDaFolha(linhas,lotacoesDoResumo([arquivosAtuais().principal]));
+    const principal=arquivosAtuais().principal;
+    const candidatos=sugerirMaternidadesDaFolha(linhas,lotacoesDoResumo(principal?[principal]:arquivosLista()));
+    /* A conferência servidora a servidora da maternidade (163 e 201) é da folha
+       mensal. Na folha do 13º não há 163: o aviso de "nenhuma rubrica 163"
+       ficaria pendente para sempre sem nada a fazer. */
+    if(!principal?.registros?.some(r=>r.valores?.maternidade))candidatos.avisos=candidatos.avisos.filter(a=>!/^Nenhuma rubrica 163/.test(a));
     const matriculas=new Set(candidatos.achados.map(c=>c.matricula));
     pessoas=pessoas.filter(p=>!matriculas.has(p.matricula)||p.origem==='Preenchimento manual');
     const chaves=new Set(pessoas.map(p=>p.matricula+'|'+p.lotacao));
@@ -1210,11 +1253,12 @@ export function telaFolhaEmpenhos(el){
         status('Folha mensal lida: '+(arquivosAtuais().principal?.registros.length||0)+' lotações. Agora envie a Folha de pagamento e, se houver, o 13º e as rescisões.');
       }else if(tipo==='nominal'){
         if(ehResumo(linhas))throw Error('Este PDF é o Resumo de Verbas, não a Folha de pagamento. O nome do arquivo do RH pode estar trocado: envie-o no campo "Resumo de Verbas".');
-        if(!arquivosAtuais().principal)throw Error('Envie primeiro o Resumo de Verbas da folha mensal.');
+        if(!Object.values(arquivosAtuais()).some(a=>a?.registros?.length))throw Error('Envie primeiro o Resumo de Verbas (da folha mensal ou do 13º).');
         const comp=competenciaNoResumo(linhas);
         if(comp&&comp!==competencia)throw Error('A folha nominal é de '+comp+'. Importe a folha da competência '+competencia+'.');
         const n=lerMaternidades(linhas,f.name);
-        status(n+' servidora(s) com maternidade identificada(s) por matrícula e lotação. Confira os valores e marque Conferi.');
+        status(arquivosAtuais().principal?n+' servidora(s) com maternidade identificada(s) por matrícula e lotação. Confira os valores e marque Conferi.':
+          'Folha de pagamento lida: pensões, empréstimos e servidores por lotação.');
       }else{
         if(ehFolhaNominal(linhas)&&!ehResumo(linhas))throw Error('Este PDF é a Folha de pagamento (nominal) de '+tipos[tipo]+'. Aqui vai o Resumo de Verbas: o nome do arquivo do RH pode estar trocado.');
         const cab=linhas.map(l=>tipoDeFolhaCabecalho(l.texto||l)).find(Boolean);
@@ -1322,6 +1366,11 @@ export function telaFolhaEmpenhos(el){
       // Os totais do RH viram o "valor esperado" de cada banco na conferência das minutas.
       await salvarMes(uid,competencia,{...mes,previstoFolha:previsto,esperados:{...(mes.esperados||{}),...previsto.totais}});
       confirmacao={em,assinatura,por:estado.sessao?.nome||estado.sessao?.email||''};previstoFolha=previsto;
+      /* Fixa o primeiro número de cada grupo confirmado: o 13º fechado em
+         dezembro não é renumerado quando a folha mensal chegar depois. */
+      const fixos={...primeiros};
+      for(const e of pacote.previsao.empenhos)if(!(Number(fixos[e.tipo])>0))fixos[e.tipo]=e.empenho;
+      primeiros=fixos;
       await persistir();render();
       toast('Folha confirmada. Consignados e pensões enviados para Consignações por mês.');
     }catch(e){toast('Não foi possível confirmar: '+(e.message||e),'erro');render();}

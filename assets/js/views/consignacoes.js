@@ -2,7 +2,7 @@ import { esc } from '../ui.js';
 import { pode, estado } from '../estado.js';
 import { DESTINOS, extrairMinuta, agruparMinuta } from '../minuta-pdf.js';
 import { lerDoc } from '../db.js';
-import { compararPrevistoComMinutas, auditarLancamentosPorEmpenho } from '../folha-fluxo.js?v=3.23.0.f8a43282';
+import { compararPrevistoComMinutas, auditarLancamentosPorEmpenho } from '../folha-fluxo.js?v=3.23.0.6b62b6f8';
 import { MESES, rotuloCompetencia, valorEsperado, vincularFolha, conferenciaMensal, carregarMes, salvarMes, agruparOPsPorBancoFonte, reconhecerCodigoCaixaExistente, classificarArquivo, avisosPendentes, competenciaPelaMinuta, mesAnterior } from '../consignacoes-mensal.js?v=3.13.0.eb2067b6';
 const moeda = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export function telaConsignacoes(el) {

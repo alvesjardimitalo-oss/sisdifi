@@ -11,6 +11,20 @@ A tela é um passo a passo. Cada etapa mostra o que falta; a barra do topo indic
 4. **Ficha, fonte e conta de cada empenho.** Ao informar a ficha, a LOA preenche secretaria, ação, natureza e fonte; a conta é sugerida quando só uma conta tem aquela fonte. O **bruto** de cada empenho é descontado do saldo da conta, na ordem dos empenhos, e a tabela mostra o saldo depois de cada um. Conta com saldo insuficiente, empenho sem conta ou fonte do empenho diferente da fonte da conta ficam como pendência.
 5. **Confirmar a folha.** Só libera com as etapas anteriores concluídas. Ao confirmar, o SISDIFI agrupa os descontos de **Caixa, Sicoob, Bradesco e pensão alimentícia por banco e fonte de recurso do empenho** (uma linha = uma OP extraorçamentária) e grava em **Consignações por mês** da mesma competência: o previsto por fonte e os totais por banco como valor esperado. A planilha conferida fica disponível. Qualquer mudança depois da confirmação (valor, ficha, fonte, conta ou saldo) exige confirmar de novo.
 
+### 13º salário de dezembro (parcela final)
+O servidor recebe **50% do 13º adiantado no mês do aniversário** (verba 150, dentro da folha mensal, sem desconto) e o **restante em dezembro**, num cálculo próprio do RH (TIPO CÁLCULO 05): a verba 151 traz o 13º inteiro, a **850 devolve, negativa, o adiantamento já pago**, e saem o INSS (206), o IR (215) e a pensão do 13º (238). O `VALOR BRUTO DO EMPENHO` do RH já vem sem o adiantamento.
+
+- Envie o Resumo de Verbas do 13º no campo **13º salário** e a Folha de pagamento do 13º no campo **Folha de pagamento (nominal)**. Não precisa da folha mensal: o 13º fecha sozinho.
+- O SISDIFI reconhece a parcela final pela verba 850 e nomeia o grupo "13º salário · parcela final" (tela, planilha e assistente), com o histórico *"VALOR QUE SE EMPENHA REFERE-SE A PAGAMENTO DA PARCELA FINAL (50% RESTANTES) DE DÉCIMO TERCEIRO; NO MES DE DEZEMBRO."*
+- INSS, IR e pensão no 13º final **não são pendência** (só o adiantamento é pago sem desconto).
+- **Salário-maternidade do 13º** (verba 847, rodapé `SALARIO MATERNIDADE 13 INSS`) vira OP extraorçamentária pelo valor do resumo; o INSS fica no desconto da liquidação do empenho, como o RH o põe.
+- A pensão do 13º (238) entra na OP de pensão alimentícia, por matrícula.
+- A parcela final **nunca é descontada** da folha mensal de dezembro.
+- **Numeração por grupo:** na etapa 2 cada grupo pode ter o próprio primeiro número; ao confirmar, o primeiro número de cada grupo fica fixado. Assim o 13º fechado antes não é renumerado quando a folha mensal chegar. Se dois grupos usarem o mesmo número, a etapa 2 aponta.
+
+### O que trava o fechamento (v3.27)
+Só trava o que impede lançar: empenho sem ficha/fonte/conta, conta usada sem saldo/fonte, número de empenho repetido e problemas do próprio empenho. Não travam mais: falta da folha mensal (quando há 13º, rescisão ou extra), **avisos de leitura depois de "Revisei os avisos"** (um aviso novo pede nova leitura) e conta cadastrada que não paga nenhum empenho desta folha. A conta é sugerida sozinha quando só uma conta tem a fonte do empenho, e a fonte quando a ficha só admite uma.
+
 A minuta de arrecadação dos bancos só sai **depois** que a folha é lançada no sistema contábil, por isso ela **não bloqueia** mais a planilha conferida. A conferência com as minutas fica em "Depois do lançamento" e, por fonte, em Consignações por mês.
 
 Dados de antes desta versão aparecem como "importação antiga": reenvie os PDFs do RH na etapa 1 para atualizar os valores.

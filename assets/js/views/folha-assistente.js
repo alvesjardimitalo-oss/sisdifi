@@ -13,7 +13,7 @@
 // empenho e "Marcar como lançado e ir para o próximo".
 import { esc, toast } from '../ui.js';
 import { dinheiroFolha } from '../folha-empenhos.js';
-import { passosDoEmpenho, conferirEmpenho, MODELOS_HISTORICO } from '../folha-transcrever.js?v=0.151635e2.151635e2.151635e2';
+import { passosDoEmpenho, conferirEmpenho, MODELOS_HISTORICO } from '../folha-transcrever.js?v=0.151635e2.151635e2.c48d7fac';
 
 const ESTILO = `
 .fa-fundo{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:1000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px}
@@ -124,7 +124,8 @@ export function abrirAssistente({ empenhos: _e = [], extras: _x = [], estado = {
 
   function desenharLista() {
     const total = empenhos.length, feitos = lancados();
-    const nomes = { principal: 'Folha mensal', extra: 'Folha extra', decimo: 'Adiantamento do 13º', rescisao: 'Rescisões' };
+    const final13 = empenhos.some(e => e.tipo === 'decimo' && e.parcela13 === 'final');
+    const nomes = { principal: 'Folha mensal', extra: 'Folha extra', decimo: final13 ? '13º salário · parcela final' : 'Adiantamento do 13º', rescisao: 'Rescisões' };
     let grupo = '';
     const linhas = empenhos.map((e, n) => {
       const ok = lancado(e.id), q = quemPreenche(e.id), meu = q && q.uid === eu.uid;
