@@ -3,7 +3,7 @@
 // O PDF de RESUMO DE VERBAS contém valores por lotação, não os nomes das servidoras.
 import {avisosPendentes} from './consignacoes-mensal.js';
 export const MESES_FOLHA=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-export const TIPOS_FOLHA=[{id:'principal',nome:'Folha principal'},{id:'extra',nome:'Folha extra · incentivo enfermagem'},{id:'decimo',nome:'Adiantamento de 50% do 13º'},{id:'rescisao',nome:'Rescisões contratuais'}];
+export const TIPOS_FOLHA=[{id:'principal',nome:'Folha principal'},{id:'extra',nome:'Folha extra · incentivo enfermagem'},{id:'decimo',nome:'13º salário'},{id:'rescisao',nome:'Rescisões contratuais'}];
 const norma=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
 const numeroSeguro=n=>Number.isSafeInteger(n)&&n>=0;
 export const dinheiroFolha=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -66,7 +66,7 @@ const VINCULOS=['Comissionados','Efetivos','Contratados','Agentes políticos','I
    irmãs — 147 primeiro período, 856 terceiro, 857 quarto — mas só a 855 vem
    também como linha de total no rodapé, e por isso só ela ficava fora do
    bruto do empenho. As outras já estão dentro. */
-const codBeneficio={familia:'164',maternidade:'163',natalidade:'361',exFolha:'358',enfermagem:'344',
+const codBeneficio={familia:'164',maternidade:['163','847'],natalidade:'361',exFolha:'358',enfermagem:'344',
   feriasVencidas:'855'};
 /* Das extras, estas a Contabilidade SOMA ao empenho orçamentário; as demais
    (família, maternidade, natalidade) viram ordem de pagamento extra-orçamentária. */
@@ -77,7 +77,7 @@ export const somaExtras=(valores={},quais=EXTRAS_DO_RESUMO)=>quais.reduce((n,k)=
 const ehIncentivoEnfermagem=descricao=>/COMP\s*FED\.?\s*PIS\s*SAL\s*ENFERMAGEM|INCENTIVO\s*(?:DO\s*)?(?:GOVERNO\s*)?FEDERAL|COMPLEMENTA[CÇ][AÃ]O\s*(?:DO\s*)?PISO\s*(?:DA\s*)?ENFERMAGEM|ASSISTENCIA\s*FINANCEIRA\s*COMPLEMENTAR.*ENFERMAGEM/.test(norma(descricao));
 const moeda=/(-?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*$/;
 const rubrica=/^\s*(\d{2,4})\s+(.+?)\s+(-?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*$/;
-const resumo=/^\s*(TOTAL BRUTO DE PROVENTOS|TOTAL BRUTO DE DESCONTOS|TOTAL L[IÍ]QUIDO|VALOR BRUTO DO EMPENHO|VALOR DO DESCONTO NA LIQUIDA[CÇ][ÃA]O|VALOR L[IÍ]QUIDO DO EMPENHO|SALARIO FAMILIA|SALARIO MATERNIDADE INSS|COMP FED\.PIS SAL ENFERMAGEM|DIFEREN[CÇ]A SALARIO EX\.FOLHA|AUXILIO NATALIDADE|FER\. VENCIDAS SEGUNDO PER[IÍ]ODO)\.{2,}\s*:\s*([-\d.,]+)\s*$/i;
+const resumo=/^\s*(TOTAL BRUTO DE PROVENTOS|TOTAL BRUTO DE DESCONTOS|TOTAL L[IÍ]QUIDO|VALOR BRUTO DO EMPENHO|VALOR DO DESCONTO NA LIQUIDA[CÇ][ÃA]O|VALOR L[IÍ]QUIDO DO EMPENHO|SALARIO FAMILIA|SALARIO MATERNIDADE(?: 13)? INSS|COMP FED\.PIS SAL ENFERMAGEM|DIFEREN[CÇ]A SALARIO EX\.FOLHA|AUXILIO NATALIDADE|FER\. VENCIDAS SEGUNDO PER[IÍ]ODO)\.{2,}\s*:\s*([-\d.,]+)\s*$/i;
 // Códigos e descrições de descontos identificados no Resumo de Verbas.
 // As rubricas de provento (inclusive salário-família, maternidade e diárias)
 // NUNCA são deduções apenas por aparecerem na classificação "2 - OUTRAS".
@@ -168,6 +168,8 @@ export function analisarResumoVerbas(linhas,{tipo='principal',nome=''}={}){
       'VALOR LIQUIDO DO EMPENHO':'liquido','TOTAL BRUTO DE PROVENTOS':'proventos',
       'TOTAL BRUTO DE DESCONTOS':'totalDescontos','TOTAL LIQUIDO':'totalLiquido',
       'SALARIO FAMILIA':'familia','SALARIO MATERNIDADE INSS':'maternidade',
+      /* No 13º o RH escreve a maternidade com o 13 no meio (verba 847). */
+      'SALARIO MATERNIDADE 13 INSS':'maternidade',
       'COMP FED.PIS SAL ENFERMAGEM':'enfermagem',
       'DIFERENCA SALARIO EX.FOLHA':'exFolha','AUXILIO NATALIDADE':'natalidade',
       'FER. VENCIDAS SEGUNDO PERIODO':'feriasVencidas',
@@ -184,7 +186,8 @@ export function analisarResumoVerbas(linhas,{tipo='principal',nome=''}={}){
       avisos.push('Lotação '+grupo.lotacao+': incentivo federal do resumo difere da soma das rubricas. Verifique antes de empenhar.');
     for(const [campo,cod] of Object.entries(codBeneficio)){
       const informado=grupo.valores[campo];
-      const calculado=rubricas.filter(r=>r.codigo===cod).reduce((s,r)=>s+r.valor,0);
+      const codigos=[].concat(cod);
+      const calculado=rubricas.filter(r=>codigos.includes(r.codigo)).reduce((s,r)=>s+r.valor,0);
       if(informado==null && calculado)grupo.valores[campo]=calculado;
       if(informado!=null&&calculado&&informado!==calculado)avisos.push('Lotação '+grupo.lotacao+': divergência na rubrica '+cod);
     }
@@ -267,6 +270,29 @@ export function tipoDeFolhaCabecalho(linha){
   if(/FOLHA\s*MENSAL|FOLHA\s*PRINCIPAL|01\s*[-–]\s*FOLHA/.test(t))return 'principal';
   return '';
 }
+/* 13º salário. O servidor recebe 50% adiantado no mês do aniversário (verba
+   150 dentro da folha mensal, sem desconto nenhum) e o restante em dezembro,
+   num cálculo próprio (TIPO CÁLCULO 05): a verba 151 traz o 13º inteiro, a 850
+   devolve, negativa, o adiantamento já pago, e só então saem o INSS (206), o IR
+   (215) e a pensão do 13º (238). O VALOR BRUTO DO EMPENHO do RH já vem líquido
+   do adiantamento. Conferido em dezembro/2026: 63 lotações, 61 com desconto.
+   Por isso desconto no 13º não é erro na parcela final.
+   A marca segura é a 850: só existe devolução do adiantamento na parcela
+   final. Vale para o arquivo inteiro — o servidor que não recebeu adiantamento
+   (admitido depois do aniversário) vem sem a 850, mas na mesma parcela. */
+const devolveAdiantamento=registro=>(registro?.rubricas||[]).some(r=>r.codigo==='850'||(r.valor<0&&/ADIANTAMENTO/.test(norma(r.descricao))));
+export function parcelaDoDecimo(registro){
+  if(registro?.parcela13)return registro.parcela13;
+  return devolveAdiantamento(registro)?'final':'adiantamento';
+}
+/** Nome do grupo para a tela, a planilha e o histórico. */
+export function nomeDoGrupo(tipo,parcela13=''){
+  if(tipo==='decimo')return parcela13==='final'?'13º salário · parcela final':'Adiantamento de 50% do 13º';
+  return {principal:'Folha principal',extra:'Folha extra · incentivo federal (dia 10)',rescisao:'Rescisões'}[tipo]||String(tipo||'');
+}
+/** Arquivo de 13º com a parcela final: nunca está dentro do resumo mensal. */
+export const ehDecimoFinal=arquivo=>arquivo?.tipo==='decimo'&&(arquivo.registros||[]).some(devolveAdiantamento);
+
 export function separarAdiantamentoDecimo(registro,{cabecalho='',tipo='principal'}={}){
   const conjunto=/01\s*[-–]\s*FOLHA MENSAL\s*\/\s*05\s*[-–]\s*DECIMO/.test(norma(cabecalho));
   if(!conjunto||tipo!=='principal')return {principal:registro,decimo:null,avisos:[]};
@@ -309,7 +335,10 @@ const CAMPOS_SOMA=['bruto','desconto','liquido','proventos','totalDescontos','to
 export function descontarFolhasProprias(arquivos=[]){
   const lista=arquivos.filter(Boolean);
   const mensal=lista.find(a=>a.tipo==='principal');
-  const proprios=lista.filter(a=>a!==mensal&&(a.tipo==='decimo'||a.tipo==='rescisao'));
+  /* A parcela final do 13º (dezembro) é paga em cálculo e data próprios: não
+     está dentro do resumo mensal e nunca é descontada dele. Deduzi-la tiraria
+     da folha de dezembro um dinheiro que ela nunca teve. */
+  const proprios=lista.filter(a=>a!==mensal&&(a.tipo==='rescisao'||(a.tipo==='decimo'&&!ehDecimoFinal(a))));
   if(!mensal||!proprios.length)return {arquivos:lista,avisos:[],descontados:0,sobrepostos:null};
   const avisos=[];
   /* O RH gera o resumo mensal de dois jeitos, e qual deles veio só os dados
@@ -487,7 +516,10 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
   // A ordem de impressão do RH reproduz a sequência histórica do modelo
   // de junho: secretaria e vínculo são intercalados na origem; reordenar
   // alfabética/heuristicamente trocaria os empenhos de lotação.
-  const todas=arquivos.flatMap(a=>(a?.registros||[]).map(r=>({...r,tipo:a.tipo,competencia:a.competencia})));
+  const todas=arquivos.flatMap(a=>{
+    const parcela=a?.tipo==='decimo'?(ehDecimoFinal(a)?'final':'adiantamento'):'';
+    return (a?.registros||[]).map(r=>({...r,tipo:a.tipo,competencia:a.competencia,...(parcela?{parcela13:parcela}:{})}));
+  });
   const destino=r=>mapa[r.tipo+'|'+r.lotacao]||mapa[r.lotacao]||{};
   /* Blocos sempre nessa ordem; dentro de cada bloco vale a ordem em que os
      registros chegaram, e sort é estável. Antes isto reordenava por página do
@@ -499,8 +531,13 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
      desempata. Sem ele, só o bloco ordena: quem chamou já ordenou com
      folha-ordem.js, e desempatar por página aqui desfaria aquela ordem — que é
      justamente o que decide o número do empenho. */
+  /* Grupo com número fixado vem antes, na ordem dos números: em dezembro o
+     13º é fechado e lançado primeiro, e a folha mensal continua depois dele. */
+  const primeiros=opcoes.primeiros||{};
+  const fixo=t=>{const n=Number(primeiros[t]);return Number.isSafeInteger(n)&&n>0?n:null;};
+  const posicao=t=>fixo(t)!=null?fixo(t)-1e12:ordem.indexOf(t);
   const ordenadas=todas.sort((a,b)=>{
-    const ga=ordem.indexOf(a.tipo),gb=ordem.indexOf(b.tipo);
+    const ga=posicao(a.tipo),gb=posicao(b.tipo);
     if(ga!==gb)return ga-gb;
     if(!ordemContabil)return 0;
     if(a.tipo==='principal'||a.tipo==='extra'){
@@ -509,6 +546,24 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
     }
     return (a.paginaInicio||0)-(b.paginaInicio||0);
   });
+  /* Numeração por grupo. Sem número próprio, o grupo continua do anterior
+     (como sempre foi). Com número próprio (opcoes.primeiros[tipo]) ele começa
+     ali: é o que deixa fechar o 13º de dezembro antes da folha mensal sem que a
+     chegada da mensal renumere empenhos já lançados no sistema contábil. */
+  /* Sem nenhum grupo fixado, tudo parte de `primeiro`. Com grupo fixado, os
+     demais continuam do número seguinte ao último já fixado. */
+  const numeros=[];let proximo=Number(primeiro),fim=null;
+  for(let i=0;i<ordenadas.length;){
+    const tipo=ordenadas[i].tipo;let j=i;
+    while(j<ordenadas.length&&ordenadas[j].tipo===tipo)j++;
+    const proprio=fixo(tipo);
+    if(proprio==null&&fim!=null){proximo=fim;fim=null;}
+    let n=proprio??proximo;
+    for(let k=i;k<j;k++)numeros[k]=n++;
+    if(proprio!=null)fim=Math.max(fim??0,n);
+    proximo=n;i=j;
+  }
+  const contagem=new Map();for(const n of numeros)contagem.set(n,(contagem.get(n)||0)+1);
   const empenhos=ordenadas.map((r,i)=>{
     const destino=mapa[r.tipo+'|'+r.lotacao]||mapa[r.lotacao]||{};
     const a=ajustes[r.tipo+'|'+r.lotacao]||{};
@@ -526,17 +581,24 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
        (a decisao abaixo), entao nela as extras nao sao somadas aqui. Nos demais
        tipos — mensal, 13o e rescisao — somam. */
     const extrasNoEmpenho=r.tipo==='extra'?0:(r.extrasNoEmpenho||0);
-    const bruto=brutoRH==null?null:brutoRH+extrasNoEmpenho
-      +(r.tipo==='extra' && incentivo>0 && decisao==='nao'?incentivo:0);
-    const maternidade=r.valores.maternidade||0,familia=r.valores.familia||0;
+    const maternidadeRH=r.valores.maternidade||0,familia=r.valores.familia||0;
     const natalidade=r.valores.natalidade||0;
+    // Somente INSS individual comprovado é transferido ao extraorçamentário.
+    const inssMaternidade=a.confirmado?Number(a.inssExtra)||0:0;
+    /* INSS da servidora maior que o salário-maternidade: a OP sairia negativa.
+       Aí a Contabilidade não faz OP — põe tudo na lotação: a maternidade soma ao
+       bruto do empenho e o INSS continua no desconto da liquidação dele. */
+    const maternidadeNoEmpenho=numeroSeguro(inssMaternidade)&&maternidadeRH>0&&inssMaternidade>maternidadeRH?maternidadeRH:0;
+    const maternidade=maternidadeRH-maternidadeNoEmpenho;
+    const inssExtra=maternidadeNoEmpenho?0:inssMaternidade;
+    const bruto=brutoRH==null?null:brutoRH+extrasNoEmpenho+maternidadeNoEmpenho
+      +(r.tipo==='extra' && incentivo>0 && decisao==='nao'?incentivo:0);
     /* Extras que viram ordem de pagamento extra-orçamentária: não entram no
        empenho, e existem em qualquer tipo de folha — a rescisão de outubro/2026
        trouxe salário-família em três lotações. */
     const ops=maternidade+familia+natalidade;
-    // Somente INSS individual comprovado é transferido ao extraorçamentário.
-    const inssExtra=a.confirmado?Number(a.inssExtra)||0:0;
     const problemas=[];
+    if(contagem.get(numeros[i])>1)problemas.push('Número de empenho '+numeros[i]+' repetido em outro grupo: ajuste o primeiro número na etapa 2');
     if(r.tipoIdentificado===false)problemas.push('Identificar o tipo de folha desta lotação');
     if(!r.secretaria)problemas.push('Classificar secretaria');
     /* Diz o que de fato falta. A ficha quase sempre vem sugerida e o que fica
@@ -547,7 +609,10 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
     else if(!destino.fonte)problemas.push('Escolher a fonte de recursos');
     if(bruto==null||desconto==null)problemas.push('Total bruto/desconto ilegível');
     if(!r.classificacaoDescontosIdentificada||r.diferencaComposicao!==0)problemas.push('Composição dos descontos divergente do Resumo de Verbas');
-    if(maternidade && !a.confirmado)problemas.push('Conferir servidoras do salário-maternidade e INSS individual');
+    /* No 13º a maternidade (verba 847) vira OP pelo valor do resumo e o INSS
+       fica onde o RH pôs: no desconto da liquidação do empenho. Não há o que
+       conferir servidora a servidora para fechar. */
+    if(maternidadeRH && r.tipo!=='decimo' && !a.confirmado)problemas.push('Conferir servidoras do salário-maternidade e INSS individual');
     if(incentivoPendente)problemas.push('Confirmar se incentivo federal já integra o bruto do RH');
     if(r.tipo==='extra' && (r.composicao?.INSS||0)>0)
       problemas.push('Folha extra contém desconto INSS; conferir competência e não transferir automaticamente');
@@ -555,7 +620,7 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
        orçamentário: foi paga na extra folha do dia 10 e a folha mensal a devolve
        pela rubrica 174 negativa. Como o destino está definido e conferido, deixou
        de ser pendência — travaria a liberação todo mês nas lotações da saúde. */
-    if(!numeroSeguro(inssExtra)||inssExtra>r.inss||inssExtra>desconto)
+    if(!numeroSeguro(inssMaternidade)||inssMaternidade>r.inss||inssMaternidade>desconto)
       problemas.push('INSS do salário-maternidade inválido');
     const descontoAjustado=desconto!=null&&numeroSeguro(inssExtra)?desconto-inssExtra:null;
     /* O líquido do EMPENHO é só o orçamentário: as ordens de pagamento
@@ -571,9 +636,11 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
     if(liquido!=null&&liquidoRH!=null&&liquido+ops-inssExtra!==liquidoRH)
       problemas.push('Empenho mais ordens de pagamento ('+dinheiroFolha(liquido+ops-inssExtra)+
         ') não fecha com o total líquido do resumo ('+dinheiroFolha(liquidoRH)+')');
-    if(r.tipo==='decimo' && descontoAjustado!==0)problemas.push('Adiantamento 13º com descontos: conferir documento');
+    const parcela13=r.tipo==='decimo'?parcelaDoDecimo(r):'';
+    /* Só o adiantamento é pago sem desconto; a parcela final tem INSS e IR. */
+    if(parcela13==='adiantamento' && descontoAjustado!==0)problemas.push('Adiantamento 13º com descontos: conferir documento');
     return {
-      id:r.tipo+'|'+r.lotacao,empenho:Number(primeiro)+i,tipo:r.tipo,lotacao:r.lotacao,
+      id:r.tipo+'|'+r.lotacao,empenho:numeros[i],tipo:r.tipo,parcela13,lotacao:r.lotacao,
       secretaria:destino.secretaria||r.secretaria,vinculo:destino.vinculo||r.vinculo,
       ficha:String(destino.ficha||''),fonte:String(destino.fonte||''),conta:String(destino.conta||''),
       desdobramento:String(destino.desdobramento||''),
@@ -590,12 +657,14 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
       lotacaoOrcamentaria:String(destino.lotacaoOrcamentaria||''),origemFicha:String(destino.origemFicha||''),
       bruto,brutoRH,incentivo,enfermagemIncluidaNoBruto:decisao||'',
       descontoRH:desconto,descontoAjustado,liquido,maisInssExtra:inssExtra,
-      familia,maternidade,natalidade,extrasNoEmpenho,liquidoRH,beneficiosOutros:r.valores.enfermagem||0,
+      familia,maternidade,maternidadeNoEmpenho,natalidade,extrasNoEmpenho,liquidoRH,beneficiosOutros:r.valores.enfermagem||0,
       bancos:r.bancos,inssOriginal:r.inss,composicao:r.composicao,
       rubricasDesconto:r.rubricasDesconto,diferencaComposicao:r.diferencaComposicao,
       composicaoTotal:r.composicaoTotal,arquivo:r.fonteArquivo,pagina:r.paginaInicio,problemas,
-      avisos:ordemContabil&&(r.tipo==='principal'||r.tipo==='extra')&&ordemContabil[r.tipo+'|'+r.lotacao]==null
-        ?['Lotação nova, fora da ordem da Contabilidade: foi para o fim da folha. Confira a posição (coluna Ordem do mapa CSV).']:[]
+      avisos:[...(ordemContabil&&(r.tipo==='principal'||r.tipo==='extra')&&ordemContabil[r.tipo+'|'+r.lotacao]==null
+        ?['Lotação nova, fora da ordem da Contabilidade: foi para o fim da folha. Confira a posição (coluna Ordem do mapa CSV).']:[]),
+        ...(maternidadeNoEmpenho?['Salário-maternidade de '+dinheiroFolha(maternidadeNoEmpenho)+' somado ao bruto do empenho, sem OP: o INSS da servidora ('+
+          dinheiroFolha(inssMaternidade)+') é maior que o benefício e continua no desconto da liquidação.']:[])]
     };
   });
   const extras=empenhos.flatMap(r=>{
@@ -613,7 +682,7 @@ export function prepararEmpenhos(arquivos,primeiro,mapa={},ajustes={},opcoes={})
     if(r.natalidade)itens.push(op('natalidade','Auxílio-natalidade',r.natalidade));
     return itens;
   });
-  return {empenhos,extras,primeiro:Number(primeiro),ultimo:Number(primeiro)+empenhos.length-1,
+  return {empenhos,extras,primeiro:Number(primeiro),ultimo:empenhos.length?Math.max(...numeros):Number(primeiro)-1,
     totalBruto:empenhos.reduce((s,r)=>s+(r.bruto||0),0),
     totalDescontoRH:empenhos.reduce((s,r)=>s+(r.descontoRH||0),0),
     totalDescontoAjustado:empenhos.reduce((s,r)=>s+(r.descontoAjustado||0),0),

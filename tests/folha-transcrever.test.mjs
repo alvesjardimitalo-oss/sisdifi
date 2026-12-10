@@ -188,7 +188,7 @@ t('o espaçamento do modelo é preservado', () => {
 });
 
 t('os modelos estão cadastrados e têm a marca do mês', () => {
-  assert.equal(MODELOS_HISTORICO.length, 12);
+  assert.equal(MODELOS_HISTORICO.length, 13);
   for (const m of MODELOS_HISTORICO) {
     assert.ok(m.chave && m.rotulo, m.chave);
     assert.match(m.texto, /^VALOR QUE SE EMPENHA REFERE-SE A /, m.chave);
@@ -196,7 +196,7 @@ t('os modelos estão cadastrados e têm a marca do mês', () => {
   }
   assert.deepEqual(MODELOS_HISTORICO.map(m => m.chave),
     ['prefeito','vice','agentePolitico','comissionado','efetivo','contratado',
-     'decimo','aposentadoria','rescisao','pensao','estagio','conselhoTutelar']);
+     'decimo','decimoFinal','aposentadoria','rescisao','pensao','estagio','conselhoTutelar']);
 });
 
 t('pensão, conselho tutelar e estágio têm o texto da Contabilidade', () => {

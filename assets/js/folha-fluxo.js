@@ -131,27 +131,51 @@ export function consignadosPorFonte(empenhos = []) {
  * Situação de cada etapa. `pronta` libera a próxima; `pendencias` explica o que
  * falta, em português, para a tela mostrar sem interpretar.
  */
-export function etapasDaFolha({ arquivos = {}, primeiro, contas = [], saldos = {}, previsao, maternidade, alertas = [], avisosArquivos = [], conferiuFichas = false }) {
+/** Assinatura de uma lista de avisos: "revisei" vale só para estes avisos. */
+export function assinaturaDosAvisos(avisos = []) {
+  const base = [...new Set(avisos.map(String))].sort().join('\n');
+  let h = 2166136261;
+  for (let i = 0; i < base.length; i++) { h ^= base.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(16);
+}
+
+/* Etapas do fechamento. Cada pendência aqui TRAVA a confirmação, então só
+   entra o que de fato impede lançar a folha:
+   - a folha pode ser só o 13º (dezembro) ou só a extra: a mensal não é exigida;
+   - aviso de leitura é para ler, não para travar: depois de "Revisei os
+     avisos" ele sai das pendências (até aparecer um aviso novo);
+   - só a conta que paga algum empenho precisa de saldo e fonte: conta
+     cadastrada que não entra nesta folha (a do FUNDEB no 13º do Gabinete, por
+     exemplo) não segura o fechamento. */
+export function etapasDaFolha({ arquivos = {}, primeiro, primeiros = {}, contas = [], saldos = {}, previsao, maternidade, alertas = [], avisosArquivos = [], conferiuFichas = false, avisosRevisados = '' }) {
   const temFolha = Object.values(arquivos).some(a => a?.registros?.length);
   const e1 = [];
-  if (!temFolha) e1.push('Envie o Resumo de Verbas da folha mensal');
-  if (temFolha && !arquivos.principal) e1.push('Falta o Resumo de Verbas da folha mensal');
+  if (!temFolha) e1.push('Envie o Resumo de Verbas (folha mensal, 13º, rescisões ou extra)');
   if (maternidade?.avisos?.length) e1.push('Confirme as servidoras com salário-maternidade (' + maternidade.avisos.length + ' aviso(s))');
-  if (alertas.length || avisosArquivos.length) e1.push('Revise os ' + (alertas.length + avisosArquivos.length) + ' aviso(s) da leitura dos PDFs');
+  const avisos = [...new Set([...alertas, ...avisosArquivos])];
+  if (avisos.length && avisosRevisados !== assinaturaDosAvisos(avisos))
+    e1.push('Leia os ' + avisos.length + ' aviso(s) da leitura dos PDFs e marque "Revisei os avisos"');
 
+  const empenhos = previsao?.empenhos || [];
   const e2 = [];
-  if (!Number.isSafeInteger(Number(primeiro)) || Number(primeiro) < 1) e2.push('Informe o número do primeiro empenho');
+  const tiposPresentes = [...new Set(empenhos.map(e => e.tipo))];
+  const proprio = t => Number.isSafeInteger(Number(primeiros?.[t])) && Number(primeiros[t]) > 0;
+  // Com algum grupo fixado (o 13º confirmado), os outros continuam depois dele.
+  const precisaGeral = !tiposPresentes.some(proprio);
+  if (precisaGeral && (!Number.isSafeInteger(Number(primeiro)) || Number(primeiro) < 1)) e2.push('Informe o número do primeiro empenho');
+  const repetidos = empenhos.filter(e => (e.problemas || []).some(p => /^Número de empenho .* repetido/.test(p)));
+  if (repetidos.length) e2.push(repetidos.length + ' empenho(s) com número repetido entre grupos: mude o primeiro número de um dos grupos');
 
+  const situacao = saldosDasContas(contas, saldos, empenhos);
+  const usadas = new Set(empenhos.map(e => texto(e.contaId)).filter(Boolean));
   const e3 = [];
   if (!contas.length) e3.push('Cadastre ao menos uma conta bancária');
-  const semSaldo = contas.filter(c => !Number.isSafeInteger(saldos[c.id]));
+  const semSaldo = contas.filter(c => usadas.has(c.id) && !Number.isSafeInteger(saldos[c.id]));
   if (semSaldo.length) e3.push('Informe o saldo de ' + semSaldo.map(rotuloConta).join(', '));
-  const semFonte = contas.filter(c => !texto(c.fonte));
+  const semFonte = contas.filter(c => usadas.has(c.id) && !texto(c.fonte));
   if (semFonte.length) e3.push('Informe a fonte de ' + semFonte.map(rotuloConta).join(', '));
 
   const e4 = [];
-  const empenhos = previsao?.empenhos || [];
-  const situacao = saldosDasContas(contas, saldos, empenhos);
   const semFicha = empenhos.filter(e => !e.ficha || !e.fonte).length;
   if (semFicha) e4.push(semFicha + ' empenho(s) sem ficha ou fonte');
   if (situacao.semConta.length) e4.push(situacao.semConta.length + ' empenho(s) sem conta bancária');
@@ -161,7 +185,7 @@ export function etapasDaFolha({ arquivos = {}, primeiro, contas = [], saldos = {
     return c && avisosDaConta(e, c).length;
   }).length;
   if (fonteDiferente) e4.push(fonteDiferente + ' empenho(s) com fonte diferente da conta');
-  const outros = empenhos.filter(e => (e.problemas || []).some(p => !/^Informar ficha e fonte/.test(p))).length;
+  const outros = empenhos.filter(e => (e.problemas || []).some(p => !/^(Informar ficha e fonte|Informar a ficha|Escolher a fonte|Número de empenho)/.test(p))).length;
   if (outros) e4.push(outros + ' empenho(s) com outras pendências da folha');
   if (!conferiuFichas && empenhos.length) e4.push('Marque que conferiu fichas e fontes na LOA');
 

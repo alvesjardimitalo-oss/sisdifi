@@ -215,8 +215,8 @@ t('folha sem pensão devolve OP vazia, não erro', () => {
   assert.deepEqual(pensoesParaOP().op.liquidacoes, []);
 });
 
-t('as três rubricas de pensão estão cobertas', () => {
-  assert.deepEqual([...RUBRICAS_PENSAO].sort(), ['230', '232', '233']);
+t('as rubricas de pensão estão cobertas (238 = pensão do 13º)', () => {
+  assert.deepEqual([...RUBRICAS_PENSAO].sort(), ['230', '232', '233', '238']);
 });
 
 // --- o que vai para o registro mensal ---
