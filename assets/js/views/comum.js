@@ -15,6 +15,15 @@ export function aguardando(el, colecoes) {
   if (!falta.length) return false;
   const falhou = falta.filter(c => estado.falhas.has(c));
   if (falhou.length) {
+    // Usuário de secretaria sem secretaria vinculada: as regras negam tudo; diz a causa em vez de "sem permissão".
+    if (estado.sessao?.perfil === 'secretaria' && !estado.sessao?.secretaria_id) {
+      el.innerHTML = `<div class="aviso-erro" role="alert">
+        <h2>Seu usuário não está vinculado a nenhuma secretaria</h2>
+        <p>Por isso o sistema não mostra os servidores nem deixa solicitar diárias.</p>
+        <p>Peça ao administrador (Contabilidade) para abrir <strong>Usuários</strong>, editar o seu usuário e escolher a secretaria. Depois, saia e entre de novo.</p>
+      </div>`;
+      return true;
+    }
     const lista = falhou.map(c => `<li><strong>${esc(c)}</strong> — ${esc(estado.falhas.get(c))}</li>`).join('');
     el.innerHTML = `<div class="aviso-erro" role="alert">
       <h2>Não foi possível carregar esta tela</h2>
